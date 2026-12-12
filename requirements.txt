@@ -1,4 +1,4 @@
 astropy
 Pillow
-pandas
 numpy
+requests

@@ -13,7 +13,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import requests
 from PIL import Image, ImageOps
 from astropy.io import fits
 from astropy.wcs import WCS
@@ -29,6 +28,7 @@ def iso_mtime(path: Path) -> str:
 
 def image_size(path: Path):
     with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
         return im.width, im.height
 
 def approx_extent_deg(width_px, height_px, pixscale_arcsec_per_px):
@@ -134,6 +134,8 @@ def export_patch_json(wcs_file: Path, width_px: int, height_px: int, out_json: P
             ra = float(world.ra.deg)
             dec = float(world.dec.deg)
             coords.append({
+                "x_px": round(x, 2),
+                "y_px": round(y, 2),
                 "u": round(x / (width_px - 1 if width_px > 1 else 1), 6),
                 "v": round(1.0 - (y / (height_px - 1 if height_px > 1 else 1)), 6),
                 "ra_deg": round(ra, 6),
@@ -169,14 +171,17 @@ def make_webp(src: Path, dst: Path, max_size: int, quality: int, method: int = 4
         im.save(dst, 'WEBP', quality=quality, method=method)
         return dst
 
-def get_last_metadata(csv_file):
+def get_csv_schema_and_last(csv_file):
+    fieldnames = []
     last_row = {}
     if os.path.exists(csv_file):
         with open(csv_file, 'r', newline='', encoding='utf-8') as f:
             reader = csv.DictReader(f)
+            if reader.fieldnames:
+                fieldnames = list(reader.fieldnames)
             for row in reader:
                 last_row = row
-    return last_row
+    return fieldnames, last_row
 
 def prompt(message, default=''):
     if default:
@@ -241,6 +246,7 @@ def solve_local(image_path, wcs_path, ra=None, dec=None, radius=None, scale_low=
     print("Local solve-field succeeded.")
 
 def solve_api(image_path, wcs_path, api_key, ra=None, dec=None, radius=None, scale_low=None, scale_high=None, scale_units="degwidth"):
+    import requests
     print(f"Solving {image_path} via astrometry.net API...")
     http = requests.Session()
     http.headers.update({"User-Agent": "astrometry-batch-curved/1.0"})
@@ -275,19 +281,27 @@ def solve_api(image_path, wcs_path, api_key, ra=None, dec=None, radius=None, sca
     print("API solve succeeded.")
     return cal, subid, jobid
 
+def _normalize_sexagesimal(val: str) -> str:
+    s = val.strip()
+    # Support dot-separated sexagesimal like HH.MM.SS without breaking fractional seconds like HH:MM:SS.s
+    if ':' not in s and ' ' not in s and s.count('.') >= 2:
+        parts = s.split('.', 2)
+        return ':'.join(parts)
+    return s
+
 def parse_ra(val):
     if val is None: return None
     try:
         return float(val)
     except ValueError:
-        return Angle(val.replace('.', ':'), unit=u.hourangle).deg
+        return Angle(_normalize_sexagesimal(val), unit=u.hourangle).deg
 
 def parse_dec(val):
     if val is None: return None
     try:
         return float(val)
     except ValueError:
-        return Angle(val.replace('.', ':'), unit=u.deg).deg
+        return Angle(_normalize_sexagesimal(val), unit=u.deg).deg
 
 def parse_exposure_arg(val):
     parts = val.split(":")
@@ -362,8 +376,8 @@ def main():
     thumb_sm_path = thumbs_sm_dir / f"{stem}.webp"
     medium_path = medium_dir / f"{stem}.webp"
 
-    last_meta = get_last_metadata(csv_file)
-    fieldnames = list(last_meta.keys()) if last_meta else [
+    existing_fieldnames, last_meta = get_csv_schema_and_last(csv_file)
+    fieldnames = existing_fieldnames if existing_fieldnames else [
         "file", "mtime", "width_px", "height_px", "submission_id", "job_id",
         "center_ra_deg", "center_dec_deg", "pixscale_arcsec_per_px",
         "extent_width_deg", "extent_height_deg", "orientation_deg", "radius_deg",
@@ -440,18 +454,18 @@ def main():
     width_px, height_px = image_size(src_img)
 
     # Always extract from WCS if local, or missing
-    if not (center_ra and center_dec and pixscale and orientation != ""):
+    if center_ra == "" or center_dec == "" or pixscale == "" or radius == "" or orientation == "":
         header = fits.getheader(str(wcs_path))
         w = WCS(header)
         center = w.pixel_to_world(width_px / 2, height_px / 2)
-        if not center_ra:
+        if center_ra == "":
             center_ra = float(center.ra.deg)
-        if not center_dec:
+        if center_dec == "":
             center_dec = float(center.dec.deg)
-        if not pixscale:
+        if pixscale == "":
             pixscale_deg = astropy.wcs.utils.proj_plane_pixel_scales(w)[0]
             pixscale = pixscale_deg * 3600
-        if not radius:
+        if radius == "":
             c1 = w.pixel_to_world(0, 0)
             c2 = w.pixel_to_world(width_px, height_px)
             radius = float(c1.separation(c2).deg / 2)
@@ -509,22 +523,39 @@ def main():
         if k not in fieldnames:
             fieldnames.append(k)
 
-    file_exists = csv_file.exists()
+    file_exists = csv_file.exists() and csv_file.stat().st_size > 0
     out_row = {f: row.get(f, "") for f in fieldnames}
-    if file_exists and fieldnames != orig_fieldnames:
+    if file_exists:
         with open(csv_file, "r", newline="", encoding="utf-8") as in_f:
             existing_rows = list(csv.DictReader(in_f))
+        replaced_idx = None
+        for idx, r in enumerate(existing_rows):
+            if r.get("file", "").strip() == row["file"]:
+                replaced_idx = idx
+                break
+        if replaced_idx is not None:
+            print(f"Updating existing entry for {row['file']} in {csv_file.name}...")
+            existing_rows[replaced_idx] = out_row
+            with open(csv_file, "w", newline="", encoding="utf-8") as out_f:
+                writer = csv.DictWriter(out_f, fieldnames=fieldnames)
+                writer.writeheader()
+                for r in existing_rows:
+                    writer.writerow({f: r.get(f, "") for f in fieldnames})
+        elif fieldnames != orig_fieldnames:
+            with open(csv_file, "w", newline="", encoding="utf-8") as out_f:
+                writer = csv.DictWriter(out_f, fieldnames=fieldnames)
+                writer.writeheader()
+                for r in existing_rows:
+                    writer.writerow({f: r.get(f, "") for f in fieldnames})
+                writer.writerow(out_row)
+        else:
+            with open(csv_file, "a", newline="", encoding="utf-8") as out_f:
+                writer = csv.DictWriter(out_f, fieldnames=fieldnames)
+                writer.writerow(out_row)
+    else:
         with open(csv_file, "w", newline="", encoding="utf-8") as out_f:
             writer = csv.DictWriter(out_f, fieldnames=fieldnames)
             writer.writeheader()
-            for r in existing_rows:
-                writer.writerow({f: r.get(f, "") for f in fieldnames})
-            writer.writerow(out_row)
-    else:
-        with open(csv_file, "a", newline="", encoding="utf-8") as out_f:
-            writer = csv.DictWriter(out_f, fieldnames=fieldnames)
-            if not file_exists:
-                writer.writeheader()
             writer.writerow(out_row)
 
     if src_img.resolve() != dest_img.resolve():

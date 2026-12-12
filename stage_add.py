@@ -282,14 +282,51 @@ def parse_xisf_metadata(path: Path) -> dict:
     return out
 
 
-def normalize_channel(raw_filter: str, is_osc: bool = False):
+DUALBAND_RE = re.compile(
+    r"(?:ha\s*[+/_-]?\s*o(?:iii|ii|3)|s(?:ii|2)\s*[+/_-]?\s*o(?:iii|ii|3)|dual\s*band|l-?extreme|l-?enhance|l-?ultimate|alp-?t|\bnbz\b)",
+    re.IGNORECASE,
+)
+
+VERSION_TAG_RE = re.compile(r"(?:^|[_-])(v\d+)(?:[_-]|$)", re.IGNORECASE)
+
+
+def is_dualband_filter(raw_filter: str) -> bool:
     if not raw_filter:
-        return "OSC" if is_osc else None
+        return False
+    return bool(DUALBAND_RE.search(raw_filter))
+
+
+def normalize_osc_filter(raw_filter: str) -> str:
+    if not raw_filter:
+        return ""
+    s = raw_filter.strip()
+    sl = s.lower()
+    if not is_dualband_filter(s):
+        return ""
+    if "antlia" in sl and ("5nm" in sl or "5 nm" in sl) and ("ha" in sl and "o" in sl):
+        return "Antlia Ha+Oiii 5nm"
+    if "svbony" in sl and ("7nm" in sl or "7 nm" in sl) and ("ha" in sl and "o" in sl):
+        return "Svbony Ha+Oiii 7nm"
+    # Fix common typo Ha+Oii -> Ha+Oiii
+    s = re.sub(r"Ha\s*\+\s*Oii(?!i)\b", "Ha+Oiii", s, flags=re.IGNORECASE)
+    return s
+
+
+def extract_version_tag(stem: str):
+    m = VERSION_TAG_RE.search(stem)
+    return m.group(1).lower() if m else None
+
+
+def normalize_channel(raw_filter: str, is_osc: bool = False):
+    if is_osc:
+        if is_dualband_filter(raw_filter):
+            return "Dualband"
+        return "OSC"
+    if not raw_filter:
+        return None
     cleaned = re.sub(r"[^a-zA-Z0-9]", "", raw_filter).lower()
     if cleaned in CANONICAL_CHANNELS:
         return CANONICAL_CHANNELS[cleaned]
-    if is_osc:
-        return "OSC"
     return None
 
 
@@ -393,9 +430,21 @@ def get_first_useful_fits_header(folder: Path):
     return None, None
 
 
-def extract_exposures(folder: Path, is_osc: bool) -> dict:
-    """Return dict mapping canonical channel -> (count_int, exptime_float)."""
+def extract_exposures(folder: Path, is_osc: bool, img_path: Path = None):
+    """Return (exposures_dict, osc_filter_str).
+
+    exposures_dict maps canonical channel -> (count_int, exptime_float).
+    """
     exposures = {}
+    osc_filter = ""
+    target_ver = extract_version_tag(img_path.stem) if img_path is not None else None
+
+    def record_osc_filter(raw_filt: str):
+        nonlocal osc_filter
+        if is_osc and not osc_filter and raw_filt:
+            norm = normalize_osc_filter(raw_filt)
+            if norm:
+                osc_filter = norm
 
     # Priority 1: masterLight*.xisf at folder root (or masters/ subdir)
     xisf_lights = sorted(folder.glob("masterLight*.xisf"))
@@ -411,6 +460,7 @@ def extract_exposures(folder: Path, is_osc: bool) -> dict:
                 m = re.search(r"FILTER-([^_]+)", xf.name)
                 if m:
                     filt = m.group(1)
+            record_osc_filter(filt)
             ch = normalize_channel(filt, is_osc=is_osc)
             if not ch:
                 continue
@@ -430,13 +480,14 @@ def extract_exposures(folder: Path, is_osc: bool) -> dict:
                 except ValueError:
                     pass
         if exposures:
-            return exposures
+            return exposures, osc_filter
 
     # Priority 2: Siril stacked FITS at folder root
     stacked_fits = [
         f for f in sorted(folder.iterdir())
         if f.is_file() and f.suffix.lower() in FITS_EXTS and not is_calibration_file(f)
     ]
+    best_rank = {}
     for sf in stacked_fits:
         try:
             hdr = fits.getheader(str(sf))
@@ -445,18 +496,27 @@ def extract_exposures(folder: Path, is_osc: bool) -> dict:
         stackcnt = hdr.get("STACKCNT") or hdr.get("NCOMBINE")
         exptime = hdr.get("EXPTIME") or hdr.get("EXPOSURE")
         if stackcnt and exptime and float(stackcnt) > 1 and float(exptime) > 0:
-            ch = normalize_channel(str(hdr.get("FILTER", "")), is_osc=is_osc or ("BAYERPAT" in hdr))
+            raw_filt = str(hdr.get("FILTER", "") or "").strip()
+            file_is_osc = is_osc or ("BAYERPAT" in hdr)
+            if file_is_osc and not raw_filt and is_dualband_filter(sf.stem):
+                raw_filt = "Ha+Oiii"
+            record_osc_filter(raw_filt)
+            ch = normalize_channel(raw_filt, is_osc=file_is_osc)
             if ch:
                 cnt = int(round(float(stackcnt)))
                 exp = float(exptime)
-                if ch not in exposures or cnt * exp > exposures[ch][0] * exposures[ch][1]:
+                sf_ver = extract_version_tag(sf.stem)
+                ver_match = 1 if (target_ver and sf_ver == target_ver) else 0
+                rank = (ver_match, cnt * exp)
+                if ch not in best_rank or rank > best_rank[ch]:
+                    best_rank[ch] = rank
                     exposures[ch] = (cnt, exp)
     if exposures:
-        return exposures
+        return exposures, osc_filter
 
     # Priority 3: Count raw FITS files in Light* directories
     counts = defaultdict(int)
-    exptimes = {}
+    total_exp = defaultdict(float)
     for ld in find_light_dirs(folder):
         # Group by immediate parent dir so we only read 1 FITS header per filter dir
         by_dir = defaultdict(list)
@@ -468,18 +528,19 @@ def extract_exposures(folder: Path, is_osc: bool) -> dict:
                 hdr = fits.getheader(str(flist[0]))
             except Exception:
                 continue
-            filt = str(hdr.get("FILTER", "")).strip()
+            filt = str(hdr.get("FILTER", "") or "").strip()
             if not filt and pdir != ld:
                 filt = pdir.name
+            record_osc_filter(filt)
             ch = normalize_channel(filt, is_osc=is_osc or ("BAYERPAT" in hdr))
             exp = hdr.get("EXPTIME") or hdr.get("EXPOSURE")
             if ch and exp:
                 counts[ch] += len(flist)
-                exptimes[ch] = float(exp)
+                total_exp[ch] += len(flist) * float(exp)
 
     for ch, cnt in counts.items():
-        exposures[ch] = (cnt, exptimes[ch])
-    return exposures
+        exposures[ch] = (cnt, total_exp[ch] / cnt)
+    return exposures, osc_filter
 
 
 def infer_processor(folder: Path) -> str:
@@ -502,21 +563,38 @@ def infer_processor(folder: Path) -> str:
     return "PixInsight/Siril"
 
 
-def infer_image_type(img_path: Path, folder: Path, exposures: dict, is_osc: bool) -> str:
+def infer_image_type(img_path: Path, folder: Path, exposures: dict, is_osc: bool, osc_filter: str = "") -> str:
     stem_l = img_path.stem.lower()
     folder_l = folder.name.lower()
     channels = set(exposures.keys())
     has_rgb = {"R", "G", "B"}.issubset(channels)
 
     if is_osc:
-        has_broadband = any(d.name.lower() == "light_broadband" for d in folder.iterdir() if d.is_dir())
+        light_subdirs = [
+            sub.name.lower()
+            for ld in find_light_dirs(folder)
+            for sub in ld.iterdir() if sub.is_dir()
+        ]
+        has_broadband = (
+            "OSC" in channels
+            or any(d.name.lower() == "light_broadband" for d in folder.iterdir() if d.is_dir())
+            or any("broadband" in s for s in light_subdirs)
+        )
         has_haoiii_file = any(
-            "haoiii" in f.name.lower() or "haoii" in f.name.lower()
+            is_dualband_filter(f.name)
             for f in folder.iterdir() if f.is_file()
         )
-        if has_broadband or "hargb" in stem_l or "rgbstars" in stem_l:
+        has_dualband = (
+            "Dualband" in channels
+            or bool(osc_filter)
+            or is_dualband_filter(stem_l)
+            or is_dualband_filter(folder_l)
+            or has_haoiii_file
+            or any(is_dualband_filter(s) for s in light_subdirs)
+        )
+        if has_dualband and (has_broadband or "hargb" in stem_l or "rgbstars" in stem_l):
             return "OSC / Dualband + Broadband"
-        if "haoiii" in stem_l or "haoiii" in folder_l or has_haoiii_file:
+        if has_dualband:
             return "OSC / Dualband"
         return "OSC"
 
@@ -546,7 +624,10 @@ def extract_folder_metadata(folder: Path, img_path: Path) -> dict:
     # Fallback to XISF if no FITS header found
     xisf_hdr = {}
     if hdr is None:
-        for xf in sorted(folder.glob("masterLight*.xisf")):
+        xisf_candidates = sorted(folder.glob("masterLight*.xisf"))
+        if not xisf_candidates and (folder / "masters").is_dir():
+            xisf_candidates = sorted((folder / "masters").glob("masterLight*.xisf"))
+        for xf in xisf_candidates:
             xisf_hdr = parse_xisf_metadata(xf)
             if xisf_hdr:
                 hdr_file = xf
@@ -589,8 +670,10 @@ def extract_folder_metadata(folder: Path, img_path: Path) -> dict:
     meta["telescope"] = normalize_telescope(raw_tele)
     meta["camera"] = normalize_camera(raw_instr, has_bayer=has_bayer)
     meta["processor"] = infer_processor(folder)
-    meta["exposures"] = extract_exposures(folder, is_osc=is_osc)
-    meta["image_type"] = infer_image_type(img_path, folder, meta["exposures"], is_osc=is_osc)
+    meta["exposures"], meta["osc_filter"] = extract_exposures(folder, is_osc=is_osc, img_path=img_path)
+    meta["image_type"] = infer_image_type(
+        img_path, folder, meta["exposures"], is_osc=is_osc, osc_filter=meta["osc_filter"]
+    )
     meta["catalog_id"], meta["common_name"] = parse_catalog_and_name(img_path)
     meta["source_file"] = str(hdr_file) if hdr_file else ""
     return meta
@@ -628,6 +711,8 @@ def build_add_image_cmd(add_image_script: Path, img_path: Path, meta: dict, args
         cmd.extend(["--processor", meta["processor"]])
     if meta.get("image_type"):
         cmd.extend(["--image-type", meta["image_type"]])
+    if meta.get("osc_filter"):
+        cmd.extend(["--osc-filter", meta["osc_filter"]])
     if "catalog_id" in meta:
         cmd.extend(["--catalog-id", meta["catalog_id"]])
     if "common_name" in meta:
@@ -700,12 +785,15 @@ def main():
                 f"{ch}:{cnt}x{format_exptime(exp)}s"
                 for ch, (cnt, exp) in sorted(meta.get("exposures", {}).items())
             )
+            img_type_str = meta.get("image_type", "?")
+            if meta.get("osc_filter"):
+                img_type_str = f"{img_type_str} ({meta['osc_filter']})"
             print(f"[MATCH:{reason}] {img.name} -> {folder.name}")
             print(
                 f"  RA={meta.get('ra', '?')} DEC={meta.get('dec', '?')} "
                 f"scale={meta.get('nominal_scale', '?')}\"/px | "
                 f"{meta.get('telescope', '?')} | {meta.get('camera', '?')} | "
-                f"{meta.get('processor', '?')} | {meta.get('image_type', '?')}"
+                f"{meta.get('processor', '?')} | {img_type_str}"
             )
             print(
                 f"  Catalog='{meta.get('catalog_id', '')}' Name='{meta.get('common_name', '')}' "

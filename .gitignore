@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local deploy / analytics secrets
+deploy.env
+
+# Large source & generated static assets
+starmap_2020_64k.exr
+starmap.jpg
+starmap_const.jpg
+sky_tiles/
+dso_catalog.json
+live_images.csv
+images/
+medium/
+thumbs/
+thumbs_sm/
+patches/
+wcs/
+stage/
+
+# Scratch / legacy metadata exports
+results.csv
+siril.meta
+siril_metadata.csv
+wbpp.meta
+wbpp_metadata.csv

@@ -13,19 +13,42 @@
   <meta property="og:description" content="Interactive 3D presentation of Ben's astrophotography at scale against the night sky.">
   <meta property="og:url" content="https://ben.land/deepsky/">
   <meta property="og:image" content="https://ben.land/deepsky/thumbs/2024-09-08_M33_Triangulum_pix_v2.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="704">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ben's Deep Sky">
   <meta name="twitter:description" content="Interactive 3D presentation of Ben's astrophotography at scale against the night sky.">
   <meta name="twitter:image" content="https://ben.land/deepsky/thumbs/2024-09-08_M33_Triangulum_pix_v2.jpg">
 
+  <!-- Optional GA4 config: leave empty in git; set via deploy.env / install.sh -->
+  <meta name="ga-measurement-id" content="">
+  <meta name="ga-allowed-hosts" content="">
+
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+
   <title>Ben's Deep Sky</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <style>
+    html { color-scheme: dark; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #cbb; font-family: system-ui, sans-serif; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid #5eead4;
+      outline-offset: 2px;
+    }
     h1, h2, h3 { color: #aaa; }
     #app { position: relative; width: 100%; height: 100%; }
     #hud { position: absolute; inset: 0; pointer-events: none; }
@@ -80,7 +103,22 @@
       box-sizing: border-box;
       position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      overflow: hidden;
       z-index: 2000;
+    }
+
+    #overlay::backdrop {
+      background: rgba(0,0,0,.82);
+      backdrop-filter: blur(4px);
     }
 
     #overlay h2 {
@@ -312,7 +350,6 @@
       backdrop-filter: blur(10px);
       z-index: 1000;
       pointer-events: auto;
-      display: none;
       flex-direction: column;
       overflow: hidden;
     }
@@ -433,7 +470,7 @@
       bottom: 12px;
       right: 12px;
       z-index: 1001;
-      background: rgba(50,0,0,.7);
+      background: rgba(0,0,0,.7);
       border: 1px solid rgba(255,255,255,.15);
       border-radius: 50%;
       width: 36px;
@@ -446,16 +483,24 @@
     }
 
     #helpToggle:hover {
+      background: rgba(255,255,255,.18);
       color: #eee;
       font-weight: 700;
     }
 
+    #helpToggle.active {
+      background: rgba(50,0,0,.7);
+    }
+
+    #helpToggle.active:hover {
+      background: rgba(100,0,0,.7);
+    }
+
     #helpPanel {
-      display: auto;
-      position: absolute;
-      bottom: 54px;
-      right: 12px;
-      width: max(20vw, 320px);
+      position: fixed;
+      inset: auto 12px 54px auto;
+      margin: 0;
+      width: min(max(20vw, 320px), calc(100vw - 24px));
       max-height: calc(100dvh - 66px);
       overflow-y: auto;
       background: rgba(0,0,0,.80);
@@ -463,6 +508,7 @@
       border-radius: 12px;
       backdrop-filter: blur(10px);
       padding: 16px;
+      color: #cbb;
       z-index: 1000;
       pointer-events: auto;
       font-size: 13px;
@@ -510,11 +556,11 @@
     }
 
     #helpPanel a {
-      color: #66c;
+      color: #8ab4ff;
       text-decoration: none;
     }
     #helpPanel a:hover {
-      color: #88e;
+      color: #b3ceff;
       text-decoration: underline;
     }
 
@@ -739,11 +785,15 @@
       }
     }
 
-    .gallery-card:hover,
-    .gallery-card:focus-visible {
+    .gallery-card:hover {
       border-color: rgba(0, 255, 255, .45);
       background: rgba(255,255,255,.08);
-      outline: none;
+    }
+    .gallery-card:focus-visible {
+      border-color: rgba(94, 234, 212, .75);
+      background: rgba(255,255,255,.08);
+      outline: 2px solid #5eead4;
+      outline-offset: 2px;
     }
 
     .gallery-thumb-wrap {
@@ -813,7 +863,7 @@
     }
 
     @media (max-width: 600px) {
-      #panel, #zoomInfo,  #zoomReset, #zoomOut, #zoomIn, #zoomPanel, #listSidebar, #listToggle, #copyright {
+      #panel, #zoomReset, #zoomOut, #zoomIn, #listSidebar, #listToggle, #copyright {
         display: none !important;
       }
       #status { display: none !important; }
@@ -852,39 +902,65 @@
     }
   }
   </script>
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-9LH6TXZN0X"></script>
   <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-9LH6TXZN0X');
+    (function () {
+      const id = (document.querySelector('meta[name="ga-measurement-id"]')?.content || '').trim();
+      const allowedRaw = (document.querySelector('meta[name="ga-allowed-hosts"]')?.content || '').trim();
+      const host = window.location.hostname;
+      const isLocal = !host || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local');
+      const allowedHosts = allowedRaw ? allowedRaw.split(',').map(h => h.trim()).filter(Boolean) : [];
+      const hostAllowed = !isLocal && (allowedHosts.length === 0 || allowedHosts.includes(host));
+
+      if (!id || !hostAllowed) {
+        window.trackEvent = function () {};
+        return;
+      }
+
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag('js', new Date());
+      window.gtag('config', id);
+
+      const s = document.createElement('script');
+      s.async = true;
+      s.fetchPriority = 'low';
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+      document.head.appendChild(s);
+
+      window.trackEvent = function (name, params) {
+        if (typeof window.gtag === 'function') {
+          window.gtag('event', name, params || {});
+        }
+      };
+    })();
   </script>
-  <script defer src="https://cdn.jsdelivr.net/npm/astronomy-engine@2/astronomy.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js" integrity="sha384-LTVHvxfbG3XHla4Lu0C0s9U18B2sBOuzJIeOoVHm2t05SOOORvMbBMEVjXrGau9g" crossorigin="anonymous"></script>
 </head>
 <body>
-  <div id="app">
+  <main id="app">
+    <h1 class="visually-hidden">Ben's Deep Sky</h1>
     <div id="hud">
       <div id="panel"></div>
-      <div id="status">Loading...</div>
+      <div id="status" role="status" aria-live="polite">Loading...</div>
       <div id="copyright"><a href="https://ben.land/">Copyright 2023-2026 Benjamin J. Land</a></div>
     </div>
-    <button id="galleryToggle" title='Open thumbnail gallery' aria-label='Open thumbnail gallery'>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+    <button id="galleryToggle" type="button" title='Open thumbnail gallery' aria-label='Open thumbnail gallery'>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7" rx="1"/>
         <rect x="14" y="3" width="7" height="7" rx="1"/>
         <rect x="3" y="14" width="7" height="7" rx="1"/>
         <rect x="14" y="14" width="7" height="7" rx="1"/>
       </svg>
     </button>
-    <button id="listToggle" aria-pressed="false" title='Toggle image list'>☰</button>
-    <button id="dsoToggle" class="active" aria-pressed="true" aria-label="Toggle galaxy, nebula &amp; cluster overlays" title="Toggle galaxy, nebula &amp; cluster overlays">
+    <button id="listToggle" type="button" aria-pressed="false" aria-label="Toggle image list" title='Toggle image list'>☰</button>
+    <button id="dsoToggle" type="button" class="active" aria-pressed="true" aria-label="Toggle galaxy, nebula &amp; cluster overlays" title="Toggle galaxy, nebula &amp; cluster overlays">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
         <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-30 12 12)"/>
         <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
       </svg>
     </button>
-    <button id='copyButton' title='Copy link to this view'>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+    <button id='copyButton' type="button" aria-label="Copy link to this view" title='Copy link to this view'>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
         <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
       </svg>
@@ -916,9 +992,9 @@
         <div id="galleryEmpty">No images match the current filter.</div>
       </div>
     </section>
-    <button id="helpToggle" title='View information about this page'>?</button>
-    <div id="helpPanel">
-      <button id="helpClose">X</button>
+    <button id="helpToggle" type="button" popovertarget="helpPanel" aria-label="View information about this page" title='View information about this page'>?</button>
+    <div id="helpPanel" popover="auto" role="dialog" aria-label="About Ben's Deep Sky">
+      <button id="helpClose" type="button" popovertarget="helpPanel" popovertargetaction="hide" aria-label="Close help panel">X</button>
       <h2>Ben's Deep Sky</h2>
       <p>
         This is  an interactive 3D representation of the celestial sphere with pictures of deep space objects I created while <a href="https://ben.land/categories/astrophotography/">learning astrophotography</a> projected onto their true locations and lightly annotated.
@@ -959,11 +1035,11 @@
         This interactive viewer was created with the help of several AI coding platforms, and its source is <a href="https://github.com/BenLand100/deepsky">on my GitHub</a> if you would like to host your own.
       </p>
     </div>
-    <div id="overlay" style="display:none;">
+    <dialog id="overlay" aria-label="Expanded image viewer">
       <div id="overlayBackdrop"></div>
       <div id="overlayContent"></div>
-    </div>
-  </div>
+    </dialog>
+  </main>
 
   <script type="module">
     import * as THREE from 'three';
@@ -982,7 +1058,40 @@
     const SKY_URL = './starmap.jpg';
     const SKY_TILES_BASE_URL = './sky_tiles';
     const SKY_RADIUS = 850;
+    const BASE_TITLE = document.title;
     const IS_MOBILE = window.matchMedia('(max-width: 768px)').matches || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+    const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const trackEvent = (name, params) => {
+      if (typeof window.trackEvent === 'function') window.trackEvent(name, params);
+    };
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function updateDocumentTitle(prefix = '') {
+      document.title = prefix ? `${prefix} — ${BASE_TITLE}` : BASE_TITLE;
+    }
+
+    let _filterTrackTimer = null;
+    function scheduleFilterTrack(surface) {
+      if (_filterTrackTimer) clearTimeout(_filterTrackTimer);
+      _filterTrackTimer = setTimeout(() => {
+        _filterTrackTimer = null;
+        if (!filterState.query && !filterState.camera && !filterState.type) return;
+        trackEvent('filter_images', {
+          surface,
+          has_query: Boolean(filterState.query),
+          camera: filterState.camera || '(all)',
+          image_type: filterState.type || '(all)',
+        });
+      }, 800);
+    }
 
     const app = document.getElementById('app');
     const statusEl = document.getElementById('status');
@@ -1029,7 +1138,7 @@
     //camera.position.set(0, 0, 0.1);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -1853,7 +1962,7 @@
         slot.obj.position.set(lx * invL, ly * invL, lz * invL);
         slot.el.style.color = st.color;
         if (obj.name && (fov < 35 || isMessier || (obj.maj && obj.maj >= 30))) {
-          slot.el.innerHTML = `${obj.id} <span class="dso-sub">· ${obj.name}</span>`;
+          slot.el.innerHTML = `${escapeHtml(obj.id)} <span class="dso-sub">· ${escapeHtml(obj.name)}</span>`;
         } else {
           slot.el.textContent = obj.id;
         }
@@ -1876,45 +1985,53 @@
         dsoToggleBtn.classList.toggle('active', dsoSkyEnabled);
         dsoToggleBtn.setAttribute('aria-pressed', dsoSkyEnabled ? 'true' : 'false');
         updateDsoSkyOverlay();
+        trackEvent('toggle_dso', { view: '3d', enabled: dsoSkyEnabled });
       };
     }
 
-/*** Help panel ***/
+/*** Help panel (native Popover API with graceful fallback) ***/
 
     const helpToggleEl = document.getElementById('helpToggle');
     const helpPanelEl  = document.getElementById('helpPanel');
     const helpCloseEl  = document.getElementById('helpClose');
+    const supportsPopover = typeof helpPanelEl.showPopover === 'function';
 
     function isHelpOpen() {
+      if (supportsPopover) return helpPanelEl.matches(':popover-open');
       return getComputedStyle(helpPanelEl).display !== 'none';
     }
 
-    helpToggleEl.onclick = () => {
-      const open = isHelpOpen();
-      helpPanelEl.style.display = open ? 'none' : 'block';
-      helpToggleEl.style.background = open ? 'rgba(0,0,0,.7)' : 'rgba(50,0,0,.7)';
-    };
-    helpToggleEl.onmouseenter = () => {
-      const open = isHelpOpen();
-      helpToggleEl.style.background = open ? 'rgba(100,0,0,.7)' : 'rgba(255,255,255,.18)';
-    };
-    helpToggleEl.onmouseleave = () => {
-      const open = isHelpOpen();
-      helpToggleEl.style.background = open ? 'rgba(50,0,0,.7)' : 'rgba(0,0,0,.7)';
-    };
-
-    helpCloseEl.onclick = () => {
-      helpPanelEl.style.display = 'none';
-      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
-    };
-
-    // Close if user clicks anywhere outside the panel or toggle button
-    document.addEventListener('mousedown', (e) => {
-      if (!helpPanelEl.contains(e.target) && e.target !== helpToggleEl) {
-        helpPanelEl.style.display = 'none';
-        helpToggleEl.style.background = 'rgba(0,0,0,.7)';
+    function openHelp() {
+      if (supportsPopover) {
+        if (!helpPanelEl.matches(':popover-open')) helpPanelEl.showPopover();
+      } else {
+        helpPanelEl.style.display = 'block';
+        helpToggleEl.classList.add('active');
       }
-    });
+    }
+
+    function closeHelp() {
+      if (supportsPopover) {
+        if (helpPanelEl.matches(':popover-open')) helpPanelEl.hidePopover();
+      } else {
+        helpPanelEl.style.display = 'none';
+        helpToggleEl.classList.remove('active');
+      }
+    }
+
+    if (supportsPopover) {
+      helpPanelEl.addEventListener('toggle', () => {
+        helpToggleEl.classList.toggle('active', helpPanelEl.matches(':popover-open'));
+      });
+    } else {
+      helpToggleEl.onclick = () => (isHelpOpen() ? closeHelp() : openHelp());
+      helpCloseEl.onclick = closeHelp;
+      document.addEventListener('pointerdown', (e) => {
+        if (isHelpOpen() && !helpPanelEl.contains(e.target) && e.target !== helpToggleEl) {
+          closeHelp();
+        }
+      });
+    }
 
 /*** Data loading and setup ***/
 
@@ -1970,7 +2087,7 @@
     }
 
     function deriveThumbUrl(row) {
-      return `${THUMB_BASE_URL}/${basename(row.file).replace(/\.png$/i, '.jpg')}`;
+      return `${THUMB_BASE_URL}/${basename(row.file).replace(/\.[^.]+$/, '')}.jpg`;
     }
 
     function deriveThumbSmUrl(row) {
@@ -2077,14 +2194,16 @@
       const meta = document.createElement('div');
       meta.className = 'list-meta';
       meta.innerHTML = `
-        <span class="list-title">${rowTitle(row)}</span>
-        <span class="list-date">${row.mtime?.split('T')[0] ?? ''}</span>`;
+        <span class="list-title">${escapeHtml(rowTitle(row))}</span>
+        <span class="list-date">${escapeHtml(row.mtime?.split('T')[0] ?? '')}</span>`;
 
       const actions = document.createElement('div');
       actions.className = 'list-actions';
 
       const eyeBtn = document.createElement('button');
+      eyeBtn.type = 'button';
       eyeBtn.title = 'Toggle visibility';
+      eyeBtn.setAttribute('aria-label', `Toggle visibility of ${rowTitle(row)}`);
       eyeBtn.textContent = '👁';
       eyeBtn.onclick = (e) => {
         e.stopPropagation();
@@ -2095,11 +2214,13 @@
       };
 
       const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
       expandBtn.title = 'Expanded view';
+      expandBtn.setAttribute('aria-label', `Open expanded view of ${rowTitle(row)}`);
       expandBtn.textContent = '⛶';
       expandBtn.onclick = (e) => {
         e.stopPropagation();
-        expandedView(row);
+        expandedView(row, null, { source: 'list' });
       };
 
       actions.append(eyeBtn, expandBtn);
@@ -2111,27 +2232,27 @@
       const cameras = [...new Set(rows.map(r => r.Camera).filter(Boolean))].sort();
       const types   = [...new Set(rows.map(r => r['Image Type']).filter(Boolean))].sort();
 
-      const cameraOpts = cameras.map(c => `<option value="${c}">${c}</option>`).join('');
-      const typeOpts   = types.map(t => `<option value="${t}">${t}</option>`).join('');
+      const cameraOpts = cameras.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      const typeOpts   = types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
 
       filterBarEl.innerHTML = `
-        <input id="fSearch" type="search" placeholder="Search by name…">
+        <input id="fSearch" type="search" aria-label="Search images by name" placeholder="Search by name…">
         <div class="filter-row">
-          <select id="fCamera"><option value="">All cameras</option>${cameraOpts}</select>
-          <select id="fType"><option value="">All types</option>${typeOpts}</select>
+          <select id="fCamera" aria-label="Filter by camera"><option value="">All cameras</option>${cameraOpts}</select>
+          <select id="fType" aria-label="Filter by image type"><option value="">All types</option>${typeOpts}</select>
         </div>
         <div class="filter-actions">
-          <button id="fShowAll">Show all</button>
-          <button id="fHideAll">Hide all</button>
+          <button id="fShowAll" type="button">Show all</button>
+          <button id="fHideAll" type="button">Hide all</button>
         </div>`;
 
       filterBarEl.querySelector('#fSearch').value = filterState.query;
       filterBarEl.querySelector('#fCamera').value = filterState.camera;
       filterBarEl.querySelector('#fType').value   = filterState.type;
 
-      filterBarEl.querySelector('#fSearch').oninput = applyFilters;
-      filterBarEl.querySelector('#fCamera').onchange = applyFilters;
-      filterBarEl.querySelector('#fType').onchange = applyFilters;
+      filterBarEl.querySelector('#fSearch').oninput = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fCamera').onchange = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fType').onchange = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
 
       filterBarEl.querySelector('#fShowAll').onclick = () => {
         hiddenSet.clear();
@@ -2280,6 +2401,7 @@
         skyBtn.className = 'gallery-sky-btn';
         skyBtn.type = 'button';
         skyBtn.title = 'View on night sky';
+        skyBtn.setAttribute('aria-label', `Fly to ${title} on night sky`);
         skyBtn.textContent = '🎯';
         skyBtn.onclick = (e) => {
           e.stopPropagation();
@@ -2289,11 +2411,12 @@
         caption.appendChild(skyBtn);
       }
 
-      card.onclick = () => expandedView(row, galleryFilteredRows);
+      card.onclick = () => expandedView(row, galleryFilteredRows, { source: 'gallery' });
       card.onkeydown = (e) => {
+        if (e.target !== card) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          expandedView(row, galleryFilteredRows);
+          expandedView(row, galleryFilteredRows, { source: 'gallery' });
         }
       };
 
@@ -2306,17 +2429,17 @@
       const cameras = [...new Set(catalogRows.map(r => r.Camera).filter(Boolean))].sort();
       const types   = [...new Set(catalogRows.map(r => r['Image Type']).filter(Boolean))].sort();
 
-      const cameraOpts = cameras.map(c => `<option value="${c}">${c}</option>`).join('');
-      const typeOpts   = types.map(t => `<option value="${t}">${t}</option>`).join('');
+      const cameraOpts = cameras.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      const typeOpts   = types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
 
       galleryFiltersEl.innerHTML = `
-        <input id="gSearch" type="search" placeholder="Search by name…">
+        <input id="gSearch" type="search" aria-label="Search images by name" placeholder="Search by name…">
         <select id="gCamera" aria-label="Filter by camera"><option value="">All cameras</option>${cameraOpts}</select>
         <select id="gType" aria-label="Filter by image type"><option value="">All types</option>${typeOpts}</select>`;
 
-      galleryFiltersEl.querySelector('#gSearch').oninput = () => applyGalleryFilters(true);
-      galleryFiltersEl.querySelector('#gCamera').onchange = () => applyGalleryFilters(true);
-      galleryFiltersEl.querySelector('#gType').onchange = () => applyGalleryFilters(true);
+      galleryFiltersEl.querySelector('#gSearch').oninput = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gCamera').onchange = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gType').onchange = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
 
       galleryGridEl.innerHTML = '';
       galleryCards = [];
@@ -2333,14 +2456,15 @@
     }
 
     function openGallery({ pushHistory = false } = {}) {
+      const wasOpen = galleryOpen;
       galleryOpen = true;
       galleryViewEl.style.display = 'flex';
-      helpPanelEl.style.display = 'none';
-      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
+      closeHelp();
       listSidebarEl.style.display = 'none';
       listToggleEl.classList.remove('active');
       listToggleEl.setAttribute('aria-pressed', 'false');
       hidePanel();
+      updateDocumentTitle('Gallery');
 
       if (catalogRows.length) {
         if (!galleryBuilt) buildGallery();
@@ -2357,17 +2481,21 @@
         if (pushHistory) history.pushState(null, '', targetHash);
         else history.replaceState(null, '', targetHash);
       }
+      if (!wasOpen) trackEvent('open_gallery');
     }
 
     function closeGallery({ pushHistory = false } = {}) {
+      const wasOpen = galleryOpen;
       galleryOpen = false;
       galleryViewEl.style.display = 'none';
+      updateDocumentTitle();
       const targetHash = encodeViewHash();
       if (window.location.hash !== targetHash) {
         if (pushHistory) history.pushState(null, '', targetHash);
         else history.replaceState(null, '', targetHash);
       }
       scheduleLODUpdate(true);
+      if (wasOpen) trackEvent('close_gallery');
     }
 
     galleryToggleEl.onclick = () => {
@@ -2398,6 +2526,23 @@
         parseFloat(row.extent_height_deg) || 2
       );
       const targetFov = Math.min(60, Math.max(1.5, angDeg * 2.0));
+
+      if (REDUCED_MOTION) {
+        camera.position.copy(targetPos);
+        camera.fov = targetFov;
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+        controls.update();
+        controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
+        updateSolarSystemLabelOffsets();
+        scheduleHashUpdate();
+        scheduleLODUpdate(true);
+        if (row && !galleryOpen) {
+          freezeCycle = true;
+          showPanel(row);
+        }
+        return;
+      }
 
       flyState = {
         fromPos: camera.position.clone(),
@@ -2827,15 +2972,15 @@
 
       return `
         <dl>
-          <dt>Camera</dt><dd>${row.Camera || ''}</dd>
-          <dt>Telescope</dt><dd>${row.Telescope || ''}</dd>
-          <dt>Image Type</dt><dd>${row['Image Type'] || 'Other'}${row['OSC filter'] ? (" - " + row['OSC filter']) : ""}</dd>
-          ${exposures.length ? exposures.map(exp => `<dt>${exp.split(': ')[0]}</dt><dd>${exp.split(': ')[1]}</dd>`).join('') : ''}
+          <dt>Camera</dt><dd>${escapeHtml(row.Camera || '')}</dd>
+          <dt>Telescope</dt><dd>${escapeHtml(row.Telescope || '')}</dd>
+          <dt>Image Type</dt><dd>${escapeHtml(row['Image Type'] || 'Other')}${row['OSC filter'] ? (' - ' + escapeHtml(row['OSC filter'])) : ''}</dd>
+          ${exposures.length ? exposures.map(exp => `<dt>${escapeHtml(exp.split(': ')[0])}</dt><dd>${escapeHtml(exp.split(': ')[1])}</dd>`).join('') : ''}
           <dt>RA / Dec</dt><dd>${RAhours}h${RAminutes.toString().padStart(2,'0')}m / ${parseFloat(row.center_dec_deg).toFixed(1)}° </dd>
           <dt>Image Extent</dt><dd>${(parseFloat(row.extent_width_deg)*60).toFixed(1)} x ${(parseFloat(row.extent_height_deg)*60).toFixed(1)} arcmin</dd>
           <dt>Pixel Scale</dt><dd>${parseFloat(row.pixscale_arcsec_per_px).toFixed(2)} arcsec/px</dd>
-          <dt>Processed on</dt><dd>${row.mtime ? row.mtime.split('T')[0] : 'N/A'}</dd>
-          <dt>Filename</dt><dd>${basename(row.file)}</dd>
+          <dt>Processed on</dt><dd>${escapeHtml(row.mtime ? row.mtime.split('T')[0] : 'N/A')}</dd>
+          <dt>Filename</dt><dd>${escapeHtml(basename(row.file))}</dd>
         </dl>
       `;
     }
@@ -2849,9 +2994,9 @@
       const title  = rowTitle(row);
       panelEl.style.display = 'block';
       panelEl.innerHTML = `
-        <h2>${title}</h2>
+        <h2>${escapeHtml(title)}</h2>
         ${panelHtml(row)}
-        <img src="${deriveThumbUrl(row)}" decoding="async" alt="${title}">
+        <img src="${escapeHtml(deriveThumbUrl(row))}" decoding="async" alt="${escapeHtml(title)}">
       `;
     }
 
@@ -2869,12 +3014,25 @@
     function closeLightbox({ updateHash = true } = {}) {
       lightboxSessionId++;
       activeLightboxRow = null;
-      overlayEl.style.display = 'none';
+      if (overlayEl.open) overlayEl.close();
+      updateDocumentTitle(galleryOpen ? 'Gallery' : '');
       if (updateHash) {
         const nextHash = galleryOpen ? encodeGalleryHash() : encodeViewHash();
         history.replaceState(null, '', nextHash);
       }
+      scheduleLODUpdate(true);
     }
+
+    // Native <dialog> Esc cancel & backdrop click dismissal
+    overlayEl.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      closeLightbox({ updateHash: true });
+    });
+    overlayEl.addEventListener('click', (e) => {
+      if (e.target === overlayEl || e.target.id === 'overlayBackdrop' || e.target === overlayContentEl) {
+        closeLightbox({ updateHash: true });
+      }
+    });
 
     function getPatchJson(row) {
       if (patchJsonCache.has(row.file)) return Promise.resolve(patchJsonCache.get(row.file));
@@ -2944,6 +3102,11 @@
       const x0 = Math.max(0, gx - 1), x1 = Math.min(grid - 1, gx + 1);
       const y0 = Math.max(0, gy - 1), y1 = Math.min(grid - 1, gy + 1);
 
+      const wMax = (patchData.width_px || 1) - 1;
+      const hMax = (patchData.height_px || 1) - 1;
+      const sampleX = (s) => (s.x_px !== undefined ? s.x_px : s.u * wMax);
+      const sampleY = (s) => (s.y_px !== undefined ? s.y_px : (1 - s.v) * hMax);
+
       for (let cy = y0; cy <= y1; cy++) {
         for (let cx = x0; cx <= x1; cx++) {
           const ia = cy * cols + cx;
@@ -2961,8 +3124,8 @@
           if (hit) {
             const w = 1 - hit.u - hit.v;
             return {
-              x: w * samples[ia].x_px + hit.u * samples[ib].x_px + hit.v * samples[ic].x_px,
-              y: w * samples[ia].y_px + hit.u * samples[ib].y_px + hit.v * samples[ic].y_px,
+              x: w * sampleX(samples[ia]) + hit.u * sampleX(samples[ib]) + hit.v * sampleX(samples[ic]),
+              y: w * sampleY(samples[ia]) + hit.u * sampleY(samples[ib]) + hit.v * sampleY(samples[ic]),
             };
           }
 
@@ -2976,8 +3139,8 @@
           if (hit) {
             const w = 1 - hit.u - hit.v;
             return {
-              x: w * samples[ib].x_px + hit.u * samples[id].x_px + hit.v * samples[ic].x_px,
-              y: w * samples[ib].y_px + hit.u * samples[id].y_px + hit.v * samples[ic].y_px,
+              x: w * sampleX(samples[ib]) + hit.u * sampleX(samples[id]) + hit.v * sampleX(samples[ic]),
+              y: w * sampleY(samples[ib]) + hit.u * sampleY(samples[id]) + hit.v * sampleY(samples[ic]),
             };
           }
         }
@@ -3041,17 +3204,25 @@
       return matches;
     }
 
-    function expandedView(force_row = null, navRows = null, { dso = false, updateHash = true } = {}) {
+    function expandedView(force_row = null, navRows = null, { dso = false, updateHash = true, source = null } = {}) {
       freezeCycle = true;
       const sessionId = ++lightboxSessionId;
 
       const row = force_row ? force_row : getHoveredRow();
       if (!row) return;
       activeLightboxRow = row;
+      closeHelp();
       if (_hashTimer) { clearTimeout(_hashTimer); _hashTimer = null; }
       if (updateHash) {
         history.replaceState(null, '', encodeImageHash(row, dso));
       }
+      const title = rowTitle(row);
+      updateDocumentTitle(title);
+      trackEvent('view_image', {
+        image_file: basename(row.file),
+        image_title: title,
+        source: source || (force_row ? 'gallery' : 'sky'),
+      });
       const navIndex = navRows ? navRows.indexOf(row) : -1;
       const hasGalleryNav = Boolean(navRows && navRows.length > 1 && navIndex >= 0);
       const hasSkyNav = !force_row && hoveredMeshes.length > 0;
@@ -3060,48 +3231,52 @@
       const mediumUrl = deriveMediumUrl(row);
       const fullUrl = deriveImageUrl(row);
       const isSmallOriginal = Math.max(parseInt(row.width_px) || 0, parseInt(row.height_px) || 0) <= 2048;
+      const infoDefaultOpen = !window.matchMedia('(max-width: 600px)').matches;
 
-      overlayEl.style.display = 'block';
       overlayContentEl.innerHTML = `
         <div id="overlayWindow">
           <div class="zoom-toolbar">
-            <h2>${rowTitle(row)}</h2>
-            <button id="zoomDsoToggle" aria-pressed="false" aria-label="Toggle galaxy, nebula &amp; cluster annotations" title="Toggle galaxy, nebula &amp; cluster annotations">
+            <h2>${escapeHtml(title)}</h2>
+            <button id="zoomDsoToggle" type="button" aria-pressed="false" aria-label="Toggle galaxy, nebula &amp; cluster annotations" title="Toggle galaxy, nebula &amp; cluster annotations">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
                 <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-30 12 12)"/>
                 <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
               </svg>
             </button>
-            <button id="zoomInfo" class="active" aria-pressed="true" title="Toggle image info panel">\u24D8</button>
-            <button id="zoomReset">🏠</button>
-            <button id="zoomOut">-</button>
-            <button id="zoomIn">+</button>
-            <button id="zoomResBadge" title="Click to load full resolution">Loading HD…</button>
-            <button id="zoomBack">\<\<</button>
-            <button id="zoomForward">\>\></button>
-            <button id="overlayClose">X</button>
+            <button id="zoomInfo" type="button" class="${infoDefaultOpen ? 'active' : ''}" aria-pressed="${infoDefaultOpen ? 'true' : 'false'}" aria-label="Toggle image info panel" title="Toggle image info panel">\u24D8</button>
+            <button id="zoomReset" type="button" aria-label="Reset zoom" title="Reset zoom">🏠</button>
+            <button id="zoomOut" type="button" aria-label="Zoom out" title="Zoom out">-</button>
+            <button id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+            <button id="zoomResBadge" type="button" title="Click to load full resolution">Loading HD…</button>
+            <button id="zoomBack" type="button" aria-label="Previous image" title="Previous image">&lt;&lt;</button>
+            <button id="zoomForward" type="button" aria-label="Next image" title="Next image">&gt;&gt;</button>
+            <button id="overlayClose" type="button" aria-label="Close image viewer" title="Close">X</button>
           </div>
           <div class="zoom-wrap" id="zoomWrap">
-            <div id="zoomPanel">
+            <div id="zoomPanel" style="${infoDefaultOpen ? '' : 'display:none;'}">
             ${panelHtml(row)}
             </div>
             <div class="zoom-stage" id="zoomStage">
-              <img id="zoomImg" src="${thumbUrl}" decoding="async" alt="${basename(row.file)}">
-              <svg id="zoomDsoSvg" class="zoom-dso-svg" style="display:none;"></svg>
+              <img id="zoomImg" src="${escapeHtml(thumbUrl)}" decoding="async" alt="${escapeHtml(title)}">
+              <svg id="zoomDsoSvg" class="zoom-dso-svg" aria-hidden="true" style="display:none;"></svg>
             </div>
           </div>
           <div class="zoom-hint">Pinch, drag, wheel, double-click.</div>
         </div>
       `;
+      if (!overlayEl.open) overlayEl.showModal();
 
       const zoomImg = overlayContentEl.querySelector('#zoomImg');
       const resBadge = overlayContentEl.querySelector('#zoomResBadge');
       let currentTier = 1; // 1 = thumb, 2 = medium, 3 = full
       let fullRequested = false;
 
-      function loadFullRes() {
+      function loadFullRes(trigger = 'auto') {
         if (fullRequested || currentTier >= 3) return;
         fullRequested = true;
+        if (trigger === 'zoom' || trigger === 'badge') {
+          trackEvent('load_full_res', { image_file: basename(row.file), trigger });
+        }
         resBadge.textContent = 'Loading Full…';
         resBadge.classList.remove('loaded');
         const loader = new Image();
@@ -3147,7 +3322,7 @@
         }
       }
 
-      resBadge.onclick = () => loadFullRes();
+      resBadge.onclick = () => loadFullRes('badge');
 
       overlayContentEl.querySelector('#overlayClose').onclick = () => {
         closeLightbox({ updateHash: true });
@@ -3345,7 +3520,10 @@
         }
       }
 
-      zoomDsoBtn.onclick = () => toggleZoomDso(true);
+      zoomDsoBtn.onclick = () => {
+        toggleZoomDso(true);
+        trackEvent('toggle_dso', { view: '2d', enabled: dsoActive, image_file: basename(row.file) });
+      };
       if (dso) {
         toggleZoomDso(false);
       }
@@ -3366,7 +3544,7 @@
           renderZoomDsoSvg();
         }
         if (scale >= 2.0 && !fullRequested) {
-          loadFullRes();
+          loadFullRes('zoom');
         }
       };
 
@@ -3550,21 +3728,17 @@
     }
 
     function cycleUp() {
-      console.log('A',freezeCycle,cycleIndex);
       cycleIndex = (cycleIndex + 1) % (hoveredMeshes.length+1);
       if (cycleIndex == 0) {
         cycleIndex = 1;
       }
-      console.log('B',freezeCycle,cycleIndex);
     }
 
     function cycleDown() {
-      console.log('C',freezeCycle,cycleIndex);
       cycleIndex = (cycleIndex - 1) % (hoveredMeshes.length+1);
       if (cycleIndex == 0) {
         cycleIndex = hoveredMeshes.length;
       }
-      console.log('D',freezeCycle,cycleIndex);
     }
 
     setInterval(() => {
@@ -3792,7 +3966,7 @@
         controls.update();
       }
 
-      if (!galleryOpen) {
+      if (!galleryOpen && !activeLightboxRow && !document.hidden) {
         if (
           Math.abs(camera.fov - patchLOD.lastCamFov) > 0.05 ||
           camera.position.distanceToSquared(patchLOD.lastCamPos) > 1e-6
@@ -3843,8 +4017,7 @@
       const target = imgState.file;
       const row = catalogRows.find(r => basename(r.file) === target || r.file === target);
       if (!row) return;
-      helpPanelEl.style.display = 'none';
-      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
+      closeHelp();
       // Point the 3D sky camera at this image in the background so closing lands here
       const ra = parseFloat(row.center_ra_deg);
       const dec = parseFloat(row.center_dec_deg);
@@ -3859,7 +4032,7 @@
         controls.update();
         controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
       }
-      expandedView(row, null, { dso: imgState.dso, updateHash: false });
+      expandedView(row, null, { dso: imgState.dso, updateHash: false, source: 'permalink' });
     }
 
     // Decode gallery hash and return {query, camera, type} or null
@@ -3932,11 +4105,14 @@
 
     // Restore from hash on load and respond to browser back/forward
     applyHashState(window.location.hash);
+    if (!galleryOpen && !pendingImageHash && !activeLightboxRow) {
+      openHelp();
+    }
     window.addEventListener('hashchange', () => applyHashState(window.location.hash));
 
     // Keyboard shortcuts for expanded lightbox overlay
     window.addEventListener('keydown', (e) => {
-      if (overlayEl.style.display === 'none') return;
+      if (!overlayEl.open) return;
       if (e.key === 'Escape') {
         closeLightbox({ updateHash: true });
       } else if (e.key === 'ArrowRight') {
@@ -3968,9 +4144,11 @@
     });
 
     function copyCurrentLink(targetBtn, defaultHtml) {
-      const newHash = galleryOpen ? encodeGalleryHash() : encodeViewHash();
+      const viewType = activeLightboxRow ? 'image' : (galleryOpen ? 'gallery' : 'sky');
+      const newHash = activeLightboxRow ? window.location.hash : (galleryOpen ? encodeGalleryHash() : encodeViewHash());
       history.replaceState(null, '', newHash);
       const url = window.location.href;
+      trackEvent('share_link', { view_type: viewType });
       navigator.clipboard.writeText(url).then(() => {
         targetBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>\u00a0Copied!`;
         setTimeout(() => {

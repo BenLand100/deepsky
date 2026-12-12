@@ -134,45 +134,39 @@ def export_patch_json(wcs_file: Path, width_px: int, height_px: int, out_json: P
             ra = float(world.ra.deg)
             dec = float(world.dec.deg)
             coords.append({
-                "x_px": x,
-                "y_px": y,
-                "u": x / (width_px - 1 if width_px > 1 else 1),
-                "v": 1.0 - (y / (height_px - 1 if height_px > 1 else 1)),
-                "ra_deg": ra,
-                "dec_deg": dec,
+                "u": round(x / (width_px - 1 if width_px > 1 else 1), 6),
+                "v": round(1.0 - (y / (height_px - 1 if height_px > 1 else 1)), 6),
+                "ra_deg": round(ra, 6),
+                "dec_deg": round(dec, 6),
             })
-
-    corners = [
-        [0, 0],
-        [width_px - 1, 0],
-        [width_px - 1, height_px - 1],
-        [0, height_px - 1],
-    ]
-    corner_list = []
-    for x, y in corners:
-        world = w.pixel_to_world(x, y)
-        corner_list.append({"x_px": x, "y_px": y, "ra_deg": float(world.ra.deg), "dec_deg": float(world.dec.deg)})
 
     out = {
         "width_px": width_px,
         "height_px": height_px,
         "grid": grid,
         "samples": coords,
-        "corners": corner_list,
     }
-    out_json.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    out_json.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
 
 def make_thumb(src: Path, dst: Path, max_size: int, quality: int):
     dst.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as im:
         im = ImageOps.exif_transpose(im)
-        if im.mode not in ('RGB', 'L'):
-            im = im.convert('RGB')
-        else:
-            im = im.convert('RGB')
+        im = im.convert('RGB')
         im.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
         dst = dst.with_suffix('.jpg')
         im.save(dst, 'JPEG', quality=quality, optimize=True, progressive=True, subsampling=1)
+        return dst
+
+def make_webp(src: Path, dst: Path, max_size: int, quality: int, method: int = 4):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(src) as im:
+        im = ImageOps.exif_transpose(im)
+        im = im.convert('RGB')
+        if max(im.width, im.height) > max_size:
+            im.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+        dst = dst.with_suffix('.webp')
+        im.save(dst, 'WEBP', quality=quality, method=method)
         return dst
 
 def get_last_metadata(csv_file):
@@ -302,7 +296,7 @@ def parse_exposure_arg(val):
             f"Invalid --exposure '{val}': expected CHANNEL:COUNT:EXPTIME (e.g. Ha:20:300)"
         )
     channel, count, exptime = parts[0].strip(), parts[1].strip(), parts[2].strip()
-    valid_channels = {"OSC", "L", "R", "G", "B", "Sii", "Ha", "Oiii"}
+    valid_channels = {"OSC", "Dualband", "L", "R", "G", "B", "Sii", "Ha", "Oiii"}
     channel_map = {c.lower(): c for c in valid_channels}
     if channel.lower() not in channel_map:
         raise argparse.ArgumentTypeError(
@@ -351,11 +345,13 @@ def main():
     csv_file = base_dir / "live_images.csv"
     images_dir = base_dir / "images"
     thumbs_dir = base_dir / "thumbs"
+    thumbs_sm_dir = base_dir / "thumbs_sm"
+    medium_dir = base_dir / "medium"
     wcs_dir = base_dir / "wcs"
     patches_dir = base_dir / "patches"
 
     # Ensure dirs exist
-    for d in [images_dir, thumbs_dir, wcs_dir, patches_dir]:
+    for d in [images_dir, thumbs_dir, thumbs_sm_dir, medium_dir, wcs_dir, patches_dir]:
         d.mkdir(parents=True, exist_ok=True)
 
     dest_img = images_dir / src_img.name
@@ -363,6 +359,8 @@ def main():
     wcs_path = wcs_dir / f"{stem}.wcs"
     patch_path = patches_dir / f"{stem}.patch.json"
     thumb_path = thumbs_dir / f"{stem}.jpg"
+    thumb_sm_path = thumbs_sm_dir / f"{stem}.webp"
+    medium_path = medium_dir / f"{stem}.webp"
 
     last_meta = get_last_metadata(csv_file)
     fieldnames = list(last_meta.keys()) if last_meta else [
@@ -442,27 +440,40 @@ def main():
     width_px, height_px = image_size(src_img)
 
     # Always extract from WCS if local, or missing
-    if not (center_ra and center_dec and pixscale):
+    if not (center_ra and center_dec and pixscale and orientation != ""):
         header = fits.getheader(str(wcs_path))
         w = WCS(header)
         center = w.pixel_to_world(width_px / 2, height_px / 2)
-        center_ra = float(center.ra.deg)
-        center_dec = float(center.dec.deg)
-        
-        pixscale_deg = astropy.wcs.utils.proj_plane_pixel_scales(w)[0]
-        pixscale = pixscale_deg * 3600
-        
-        c1 = w.pixel_to_world(0, 0)
-        c2 = w.pixel_to_world(width_px, height_px)
-        radius = float(c1.separation(c2).deg / 2)
+        if not center_ra:
+            center_ra = float(center.ra.deg)
+        if not center_dec:
+            center_dec = float(center.dec.deg)
+        if not pixscale:
+            pixscale_deg = astropy.wcs.utils.proj_plane_pixel_scales(w)[0]
+            pixscale = pixscale_deg * 3600
+        if not radius:
+            c1 = w.pixel_to_world(0, 0)
+            c2 = w.pixel_to_world(width_px, height_px)
+            radius = float(c1.separation(c2).deg / 2)
+        if orientation == "":
+            cy_up = w.pixel_to_world(width_px / 2, max(0.0, height_px / 2 - 10.0))
+            orientation = float((360.0 - center.position_angle(cy_up).deg) % 360.0)
 
     wdeg, hdeg = approx_extent_deg(width_px, height_px, float(pixscale))
+    max_ext = max(wdeg, hdeg)
+    patch_grid = 16 if max_ext > 10.0 else (10 if max_ext > 3.0 else 6)
     
-    print(f"Exporting patch JSON to {patch_path}...")
-    export_patch_json(wcs_path, width_px, height_px, patch_path, grid=16)
+    print(f"Exporting patch JSON to {patch_path} (grid={patch_grid})...")
+    export_patch_json(wcs_path, width_px, height_px, patch_path, grid=patch_grid)
     
     print(f"Generating thumbnail to {thumb_path}...")
     make_thumb(src_img, thumb_path, 1024, 88)
+
+    print(f"Generating micro-thumbnail to {thumb_sm_path}...")
+    make_webp(src_img, thumb_sm_path, 256, 80)
+
+    print(f"Generating medium WebP to {medium_path}...")
+    make_webp(src_img, medium_path, 2048, 86)
     
     row = {
         "file": f"images/{dest_img.name}",
@@ -493,18 +504,28 @@ def main():
         if k not in row:
             row[k] = v
     
+    orig_fieldnames = list(fieldnames)
     for k in row.keys():
         if k not in fieldnames:
             fieldnames.append(k)
-            
+
     file_exists = csv_file.exists()
-    with open(csv_file, "a", newline="", encoding="utf-8") as out_f:
-        writer = csv.DictWriter(out_f, fieldnames=fieldnames)
-        if not file_exists:
+    out_row = {f: row.get(f, "") for f in fieldnames}
+    if file_exists and fieldnames != orig_fieldnames:
+        with open(csv_file, "r", newline="", encoding="utf-8") as in_f:
+            existing_rows = list(csv.DictReader(in_f))
+        with open(csv_file, "w", newline="", encoding="utf-8") as out_f:
+            writer = csv.DictWriter(out_f, fieldnames=fieldnames)
             writer.writeheader()
-        
-        out_row = {f: row.get(f, "") for f in fieldnames}
-        writer.writerow(out_row)
+            for r in existing_rows:
+                writer.writerow({f: r.get(f, "") for f in fieldnames})
+            writer.writerow(out_row)
+    else:
+        with open(csv_file, "a", newline="", encoding="utf-8") as out_f:
+            writer = csv.DictWriter(out_f, fieldnames=fieldnames)
+            if not file_exists:
+                writer.writeheader()
+            writer.writerow(out_row)
 
     if src_img.resolve() != dest_img.resolve():
         stage_dir = (base_dir / "stage").resolve()

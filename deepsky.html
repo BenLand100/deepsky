@@ -31,6 +31,8 @@
     #hud { position: absolute; inset: 0; pointer-events: none; }
     #status { position: absolute; left: 12px; bottom: 12px; max-width: 520px; padding: 8px 10px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; font-size: 13px; pointer-events: auto; z-index: 20; }
     #copyright { position: absolute; right: 60px; bottom: 12px; max-width: 520px; padding: 8px 10px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; font-size: 13px; pointer-events: auto; z-index: 20; }
+    #copyright a { color: inherit; text-decoration: none; }
+    #copyright a:hover { color: #eee; text-decoration: underline; }
     button {
       color: #cbb;
       font-family: system-ui, sans-serif;
@@ -202,7 +204,22 @@
       line-height: 1;
     }
     #zoomIn {
+      margin-right: 4px;
+    }
+    #zoomResBadge {
       margin-right: auto;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.15);
+      color: #aaa;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #zoomResBadge.loaded {
+      color: #8fd;
+      border-color: rgba(100,255,200,.25);
     }
 
     .label { color: #fff; font: 12px/1.2 system-ui, sans-serif; text-shadow: 0 0 8px rgba(0,0,0,.95); white-space: nowrap; pointer-events: none; }
@@ -298,7 +315,7 @@
       align-items: center;
       gap: 8px;
       padding: 6px 12px;
-      cursor: default;
+      cursor: pointer;
       transition: background 0.15s;
     }
 
@@ -726,17 +743,17 @@
     gtag('js', new Date());
     gtag('config', 'G-9LH6TXZN0X');
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2/astronomy.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/astronomy-engine@2/astronomy.browser.min.js"></script>
 </head>
 <body>
   <div id="app">
     <div id="hud">
       <div id="panel"></div>
       <div id="status">Loading...</div>
-      <div id="copyright">Copyright 2023-2026 Benjamin J. Land</div>
+      <div id="copyright"><a href="https://ben.land/">Copyright 2023-2026 Benjamin J. Land</a></div>
     </div>
     <button id="listToggle" title='Toggle image list'>☰</button>
-    <button id="galleryToggle" title='Open thumbnail gallery (#gallery)' aria-label='Open thumbnail gallery'>
+    <button id="galleryToggle" title='Open thumbnail gallery' aria-label='Open thumbnail gallery'>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
         <rect x="3" y="3" width="7" height="7" rx="1"/>
         <rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -796,21 +813,19 @@
         <li><strong>Click an image</strong> — open full expanded view</li>
         <li><strong>Hover an image</strong> — show details panel</li>
       </ul>
-      <h3>List Panel (☰) &amp; Gallery</h3>
+      <h3>List Panel (☰) &amp; Gallery (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" style="vertical-align:-0.12em;" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>)</h3>
       <ul>
         <li>Filter images by name, camera, or type</li>
+        <li><strong>Click a list item</strong> (or <strong>🎯</strong> in gallery) — fly to image on the sky</li>
         <li><strong>👁</strong> — toggle visibility on the sky</li>
         <li><strong>⛶</strong> — open expanded view</li>
-        <li><strong>🎯</strong> — fly to image on the sky</li>
-        <li><strong>Gallery button</strong> — browse all images as a thumbnail grid (direct link: <code>#gallery</code>)</li>
       </ul>
       <h3>Credits</h3>
       <p>
         The background image is provided by NASA/Goddard Space Flight Center
         <a href="https://svs.gsfc.nasa.gov/4851/">Scientific Visualization Studio</a>.
         The other images are of <a href="https://ben.land/post/2025/12/30/deep-sky-images-vol-three/">my own creation</a>.
-        This page itself was created by <a href="https://ben.land/">myself</a> with some help from AI.
-        .
+        This interactive viewer was created with the help of several AI coding platforms, and its source is <a href="https://github.com/BenLand100/deepsky">on my GitHub</a>.
       </p>
     </div>
     <div id="overlay" style="display:none;">
@@ -828,10 +843,14 @@
 
     const CSV_URL = './live_images.csv';
     const IMAGE_BASE_URL = './images';
+    const MEDIUM_BASE_URL = './medium';
     const THUMB_BASE_URL = './thumbs';
+    const THUMB_SM_BASE_URL = './thumbs_sm';
     const PATCH_BASE_URL = './patches';
     const SKY_URL = './starmap.jpg';
+    const SKY_TILES_BASE_URL = './sky_tiles';
     const SKY_RADIUS = 850;
+    const IS_MOBILE = window.matchMedia('(max-width: 768px)').matches || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
     const app = document.getElementById('app');
     const statusEl = document.getElementById('status');
@@ -922,13 +941,223 @@
     }
 
     const skyGeo = new THREE.SphereGeometry(1000, 64, 32);
-    const skyTex = textureLoader.load(SKY_URL);
-    skyTex.colorSpace = THREE.SRGBColorSpace;
-    skyTex.repeat.set(-1, 1);
-    skyTex.offset.set(1, 0);
-    const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, toneMapped: false });
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x05060a, side: THREE.BackSide, toneMapped: false, depthWrite: false });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    skyMesh.renderOrder = -10;
     scene.add(skyMesh);
+
+    const skyTileGroup = new THREE.Group();
+    scene.add(skyTileGroup);
+
+    const skyState = {
+      meta: null,
+      tiles: new Map(),      // key "z/x/y" -> { mesh, tex, geom, level, x, y, lastUsed }
+      loading: new Set(),    // keys currently downloading
+      queue: [],             // pending tile descriptors
+      inFlight: 0,
+      maxConcurrent: 8,
+      maxCachedTiles: IS_MOBILE ? 24 : 56,
+      baseLoaded: false,
+    };
+
+    function applySkyBaseTexture(url) {
+      return textureLoader.loadAsync(url).then(tex => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.repeat.set(-1, 1);
+        tex.offset.set(1, 0);
+        if (skyMat.map) skyMat.map.dispose();
+        skyMat.color.setHex(0xffffff);
+        skyMat.map = tex;
+        skyMat.needsUpdate = true;
+        skyState.baseLoaded = true;
+      });
+    }
+
+    async function initSkyPyramid() {
+      try {
+        const res = await fetch(`${SKY_TILES_BASE_URL}/meta.json`);
+        if (!res.ok) throw new Error('No sky_tiles/meta.json');
+        skyState.meta = await res.json();
+        await applySkyBaseTexture(`${SKY_TILES_BASE_URL}/${skyState.meta.base || 'base.webp'}`);
+        scheduleLODUpdate(true);
+      } catch (e) {
+        // Fallback to legacy monolithic starmap.jpg if sky_tiles/ is absent
+        applySkyBaseTexture(SKY_URL).catch(err => console.warn('Failed to load sky background', err));
+      }
+    }
+
+    function targetSkyLevel() {
+      if (!skyState.meta) return 0;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vh = window.innerHeight * dpr;
+      const idealH = (180 / camera.fov) * vh;
+      if (idealH <= 1400) return 0;
+      const tileSize = skyState.meta.tileSize || 1024;
+      const lvl = Math.ceil(Math.log2(idealH / tileSize));
+      return THREE.MathUtils.clamp(lvl, 1, skyState.meta.maxLevel || 5);
+    }
+
+    function skyTileBounds(cols, rows, x, y, radius) {
+      const phiStart = (1 - (x + 1) / cols) * Math.PI * 2;
+      const phiLength = (1 / cols) * Math.PI * 2;
+      const thetaStart = (y / rows) * Math.PI;
+      const thetaLength = (1 / rows) * Math.PI;
+      const phiMid = phiStart + phiLength * 0.5;
+      const thetaMid = thetaStart + thetaLength * 0.5;
+      // Match Three.js SphereGeometry vertex formula:
+      // x = -R * cos(phi) * sin(theta), y = R * cos(theta), z = R * sin(phi) * sin(theta)
+      const cx = -radius * Math.cos(phiMid) * Math.sin(thetaMid);
+      const cy =  radius * Math.cos(thetaMid);
+      const cz =  radius * Math.sin(phiMid) * Math.sin(thetaMid);
+      // Conservative angular half-diagonal for frustum sphere test
+      const dTheta = thetaLength * 0.5;
+      const dPhi = phiLength * 0.5 * Math.max(Math.sin(thetaStart), Math.sin(thetaStart + thetaLength), 0.15);
+      const halfAng = Math.min(Math.PI, Math.hypot(dTheta, dPhi) * 1.15);
+      const bsRadius = 2 * radius * Math.sin(halfAng * 0.5);
+      return {
+        phiStart, phiLength, thetaStart, thetaLength,
+        center: new THREE.Vector3(cx, cy, cz),
+        sphere: new THREE.Sphere(new THREE.Vector3(cx, cy, cz), bsRadius),
+      };
+    }
+
+    function disposeSkyTile(key) {
+      const entry = skyState.tiles.get(key);
+      if (!entry) return;
+      skyTileGroup.remove(entry.mesh);
+      entry.geom.dispose();
+      entry.mesh.material.dispose();
+      entry.tex.dispose();
+      skyState.tiles.delete(key);
+    }
+
+    function evictSkyTiles(activeKeys) {
+      if (skyState.tiles.size <= skyState.maxCachedTiles) return;
+      const candidates = [];
+      for (const [key, entry] of skyState.tiles.entries()) {
+        if (!activeKeys.has(key)) candidates.push([key, entry.lastUsed]);
+      }
+      candidates.sort((a, b) => a[1] - b[1]);
+      for (const [key] of candidates) {
+        if (skyState.tiles.size <= skyState.maxCachedTiles) break;
+        disposeSkyTile(key);
+      }
+    }
+
+    function pumpSkyTileQueue() {
+      while (skyState.inFlight < skyState.maxConcurrent && skyState.queue.length > 0) {
+        const job = skyState.queue.shift();
+        if (skyState.tiles.has(job.key) || skyState.loading.has(job.key)) continue;
+        // Skip if zoom level already moved away
+        if (job.level !== targetSkyLevel()) continue;
+
+        skyState.loading.add(job.key);
+        skyState.inFlight++;
+        const ext = skyState.meta?.format || 'webp';
+        const url = `${SKY_TILES_BASE_URL}/L${job.level}/${job.x}_${job.y}.${ext}`;
+
+        textureLoader.loadAsync(url).then(tex => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.repeat.set(-1, 1);
+          tex.offset.set(1, 0);
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.generateMipmaps = true;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+
+          const r = 999 - job.level * 0.5;
+          const segs = job.level <= 2 ? 12 : 6;
+          const geom = new THREE.SphereGeometry(
+            r, segs, segs,
+            job.bounds.phiStart, job.bounds.phiLength,
+            job.bounds.thetaStart, job.bounds.thetaLength
+          );
+          const mat = new THREE.MeshBasicMaterial({
+            map: tex,
+            side: THREE.BackSide,
+            toneMapped: false,
+            depthWrite: false,
+          });
+          const mesh = new THREE.Mesh(geom, mat);
+          mesh.renderOrder = -10 + job.level;
+          skyTileGroup.add(mesh);
+
+          skyState.tiles.set(job.key, {
+            mesh, tex, geom,
+            level: job.level,
+            x: job.x, y: job.y,
+            lastUsed: performance.now(),
+          });
+        }).catch(() => {
+          // Ignore individual missing/aborted tiles; base sphere stays visible underneath
+        }).finally(() => {
+          skyState.loading.delete(job.key);
+          skyState.inFlight--;
+          pumpSkyTileQueue();
+        });
+      }
+    }
+
+    function updateSkyTiles(frustum, camForward) {
+      if (!skyState.meta || galleryOpen) return;
+      const lvl = targetSkyLevel();
+      const now = performance.now();
+      const activeKeys = new Set();
+
+      if (lvl === 0) {
+        // Only base sphere needed; hide detail tiles
+        for (const entry of skyState.tiles.values()) entry.mesh.visible = false;
+        evictSkyTiles(activeKeys);
+        return;
+      }
+
+      const cols = 1 << (lvl + 1);
+      const rows = 1 << lvl;
+      const r = 999 - lvl * 0.5;
+      const toQueue = [];
+
+      // Determine visible tiles at target level
+      for (let y = 0; y < rows; y++) {
+        // Quick declination band rejection
+        const thetaStart = (y / rows) * Math.PI;
+        const thetaEnd = ((y + 1) / rows) * Math.PI;
+        const yMax = r * Math.cos(thetaStart);
+        const yMin = r * Math.cos(thetaEnd);
+        for (let x = 0; x < cols; x++) {
+          const bounds = skyTileBounds(cols, rows, x, y, r);
+          if (!frustum.intersectsSphere(bounds.sphere)) continue;
+          const key = `${lvl}/${x}/${y}`;
+          activeKeys.add(key);
+
+          const existing = skyState.tiles.get(key);
+          if (existing) {
+            existing.lastUsed = now;
+            existing.mesh.visible = true;
+          } else if (!skyState.loading.has(key)) {
+            const dir = bounds.center.clone().normalize();
+            const score = dir.dot(camForward);
+            toQueue.push({ key, level: lvl, x, y, bounds, score });
+          }
+        }
+      }
+
+      // Keep coarser tiles visible as seamless fallback until target level covers them;
+      // hide finer tiles when zoomed back out
+      for (const [key, entry] of skyState.tiles.entries()) {
+        if (entry.level === lvl) {
+          entry.mesh.visible = activeKeys.has(key);
+        } else if (entry.level < lvl) {
+          entry.mesh.visible = true;
+        } else {
+          entry.mesh.visible = false;
+        }
+      }
+
+      toQueue.sort((a, b) => b.score - a.score);
+      skyState.queue = toQueue;
+      pumpSkyTileQueue();
+      evictSkyTiles(activeKeys);
+    }
 
     function makeLine(points, color=0x2f7fbf, opacity=0.35) {
       const geom = new THREE.BufferGeometry().setFromPoints(points);
@@ -1067,9 +1296,20 @@
       });
     }
 
+    let solarLabelEntries = [];
+
+    function updateSolarSystemLabelOffsets() {
+      const R = SKY_RADIUS + 6;
+      const offsetDeg = 0.75 * camera.fov / 50;
+      for (const entry of solarLabelEntries) {
+        entry.labelObj.position.copy(radecToVec3Overlay(entry.raDeg, entry.decDeg - offsetDeg, R));
+      }
+    }
+
     function buildSolarSystemObjects() {
 
       clearSolarGroup();
+      solarLabelEntries = [];
 
       const now = new Date();
       const R   = SKY_RADIUS + 6;
@@ -1084,6 +1324,7 @@
       dotLabel.position.copy(radecToVec3Overlay(nowRa, nowDec, R));
       solarGroup.add(dotLabel);
 
+      if (typeof Astronomy === 'undefined') return;
       const observer = new Astronomy.Observer(0, 0, 0);
 
       const bodies = [
@@ -1134,6 +1375,7 @@
         const labelObj = new CSS2DObject(labelEl);
         labelObj.position.copy(radecToVec3Overlay(raDeg, decDeg-0.75*camera.fov/50, R));
         solarGroup.add(labelObj);
+        solarLabelEntries.push({ raDeg, decDeg, labelObj });
       });
     }
 
@@ -1220,8 +1462,16 @@
       return `${IMAGE_BASE_URL}/${basename(row.file)}`;
     }
 
+    function deriveMediumUrl(row) {
+      return `${MEDIUM_BASE_URL}/${basename(row.file).replace(/\.[^.]+$/, '')}.webp`;
+    }
+
     function deriveThumbUrl(row) {
       return `${THUMB_BASE_URL}/${basename(row.file).replace(/\.png$/i, '.jpg')}`;
+    }
+
+    function deriveThumbSmUrl(row) {
+      return `${THUMB_SM_BASE_URL}/${basename(row.file).replace(/\.[^.]+$/, '')}.webp`;
     }
 
     function derivePatchUrl(row) {
@@ -1277,6 +1527,7 @@
       }
       setStatus(`Showing ${total} patches.`);
       if (galleryBuilt) syncGalleryControlsFromState();
+      scheduleLODUpdate();
     }
 
 
@@ -1299,12 +1550,25 @@
         hidePanel();
       });
       item.className = 'list-item';
-      item.dataset.file = row.file
+      item.title = 'Fly to image on sky';
+      item.dataset.file = row.file;
       if (hiddenSet.has(row.file)) item.classList.add('item-hidden');
+      item.onclick = (e) => {
+        e.stopPropagation();
+        flyToRow(row);
+      };
 
       const thumb = document.createElement('img');
       thumb.className = 'list-thumb';
-      thumb.src = deriveThumbUrl(row);
+      thumb.loading = 'lazy';
+      thumb.decoding = 'async';
+      thumb.src = deriveThumbSmUrl(row);
+      thumb.onerror = () => {
+        if (!thumb.dataset.fb) {
+          thumb.dataset.fb = '1';
+          thumb.src = deriveThumbUrl(row);
+        }
+      };
       thumb.alt = rowTitle(row);
 
       const meta = document.createElement('div');
@@ -1319,7 +1583,8 @@
       const eyeBtn = document.createElement('button');
       eyeBtn.title = 'Toggle visibility';
       eyeBtn.textContent = '👁';
-      eyeBtn.onclick = () => {
+      eyeBtn.onclick = (e) => {
+        e.stopPropagation();
         if (hiddenSet.has(row.file)) hiddenSet.delete(row.file);
         else hiddenSet.add(row.file);
         item.classList.toggle('item-hidden');
@@ -1329,14 +1594,12 @@
       const expandBtn = document.createElement('button');
       expandBtn.title = 'Expanded view';
       expandBtn.textContent = '⛶';
-      expandBtn.onclick = () => expandedView(row);
+      expandBtn.onclick = (e) => {
+        e.stopPropagation();
+        expandedView(row);
+      };
 
-      const flyBtn = document.createElement('button');
-      flyBtn.title = 'Zoom to on sky';
-      flyBtn.textContent = '🎯';
-      flyBtn.onclick = () => flyToRow(row);
-
-      actions.append(eyeBtn, expandBtn, flyBtn);
+      actions.append(eyeBtn, expandBtn);
       item.append(thumb, meta, actions);
       return item;
     }
@@ -1607,6 +1870,7 @@
         if (pushHistory) history.pushState(null, '', targetHash);
         else history.replaceState(null, '', targetHash);
       }
+      scheduleLODUpdate(true);
     }
 
     galleryToggleEl.onclick = () => {
@@ -1643,57 +1907,380 @@
         toPos:   targetPos,
         fromFov: camera.fov,
         toFov:   targetFov,
+        row,
         t: 0
       };
       controls.enabled = false;
     }
 
-/*** Image patches ***/
+/*** Image patches & frustum-aware LOD ***/
+
+    const patchLOD = {
+      geomQueue: [],
+      texQueue: [],
+      geomInFlight: 0,
+      texInFlight: 0,
+      maxGeomConcurrent: 4,
+      maxTexConcurrent: 8,
+      maxTier4: IS_MOBILE ? 1 : 4,
+      maxTier3: IS_MOBILE ? 6 : 16,
+      maxTier2: IS_MOBILE ? 16 : 40,
+      maxTier1: IS_MOBILE ? 48 : 120,
+      maxTexDim: renderer.capabilities.maxTextureSize || 4096,
+      maxAniso: Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1),
+      frustum: new THREE.Frustum(),
+      projScreenMat: new THREE.Matrix4(),
+      paddedCam: new THREE.PerspectiveCamera(),
+      lastCamPos: new THREE.Vector3(),
+      lastCamFov: -1,
+      timer: null,
+      lastRun: 0,
+    };
+
+    const sharedEdgeMat = new THREE.LineBasicMaterial({
+      color: 0x00ffff,
+      linewidth: 2,
+      transparent: true,
+      opacity: 0.8,
+      toneMapped: false,
+    });
 
     function clearPatches() {
+      for (const mesh of clickable) {
+        if (mesh.material.map) mesh.material.map.dispose();
+        mesh.material.dispose();
+        mesh.geometry.dispose();
+        if (mesh.userData._edgesMesh) mesh.userData._edgesMesh.geometry.dispose();
+      }
       clickable.length = 0;
       patchGroup.clear();
+      patchLOD.geomQueue.length = 0;
+      patchLOD.texQueue.length = 0;
     }
 
-    async function addPatch(row) {
-      const [patchData, tex] = await Promise.all([
-        fetch(derivePatchUrl(row)).then(r => {
-          if (!r.ok) throw new Error(`Patch JSON not found for ${row.file}`);
-          return r.json();
-        }),
-        textureLoader.loadAsync(deriveThumbUrl(row))
-      ]);
+    function buildPlaceholderPatchGeometry(row, radius = SKY_RADIUS) {
+      const raDeg = parseFloat(row.center_ra_deg) || 0;
+      const decDeg = parseFloat(row.center_dec_deg) || 0;
+      const wDeg = Math.min(80, Math.max(0.05, parseFloat(row.extent_width_deg) || 1));
+      const hDeg = Math.min(80, Math.max(0.05, parseFloat(row.extent_height_deg) || 1));
+      const oriRad = THREE.MathUtils.degToRad(parseFloat(row.orientation_deg) || 0);
 
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const geom = buildPatchGeometry(patchData, SKY_RADIUS * (1 - row.zOffset));
+      const ra = THREE.MathUtils.degToRad(raDeg);
+      const dec = THREE.MathUtils.degToRad(decDeg);
+      const n = new THREE.Vector3(
+        Math.cos(dec) * Math.cos(ra),
+        Math.sin(dec),
+        -Math.cos(dec) * Math.sin(ra)
+      ).normalize();
+      const north = new THREE.Vector3(
+        -Math.sin(dec) * Math.cos(ra),
+        Math.cos(dec),
+        Math.sin(dec) * Math.sin(ra)
+      ).normalize();
+      const east = new THREE.Vector3(-Math.sin(ra), 0, -Math.cos(ra)).normalize();
+
+      const up = north.clone().multiplyScalar(Math.cos(oriRad))
+        .addScaledVector(east, -Math.sin(oriRad)).normalize();
+      const right = up.clone().cross(n).normalize();
+
+      const hw = radius * Math.tan(THREE.MathUtils.degToRad(wDeg * 0.5));
+      const hh = radius * Math.tan(THREE.MathUtils.degToRad(hDeg * 0.5));
+
+      const corner = (sx, sy) => n.clone().multiplyScalar(radius)
+        .addScaledVector(right, sx * hw)
+        .addScaledVector(up, sy * hh)
+        .normalize().multiplyScalar(radius);
+
+      const tl = corner(-1,  1);
+      const tr = corner( 1,  1);
+      const bl = corner(-1, -1);
+      const br = corner( 1, -1);
+
+      const positions = [
+        tl.x, tl.y, tl.z,
+        tr.x, tr.y, tr.z,
+        bl.x, bl.y, bl.z,
+        br.x, br.y, br.z,
+      ];
+      const uvs = [0, 1, 1, 1, 0, 0, 1, 0];
+      const indices = [0, 2, 1, 1, 2, 3];
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      geom.computeBoundingSphere();
+      return geom;
+    }
+
+    function createPatchPlaceholder(row) {
+      const radius = SKY_RADIUS * (1 - row.zOffset);
+      const geom = buildPlaceholderPatchGeometry(row, radius);
       const mat = new THREE.MeshBasicMaterial({
-        map: tex,
+        color: 0x061018,
         transparent: true,
+        opacity: 0.28,
         side: THREE.DoubleSide,
         toneMapped: false,
-        depthWrite: true,
+        depthWrite: false,
       });
       const mesh = new THREE.Mesh(geom, mat);
       mesh.userData = row;
+      row._radius = radius;
+      row._maxExtentDeg = Math.max(
+        parseFloat(row.extent_width_deg) || 0.5,
+        parseFloat(row.extent_height_deg) || 0.5
+      );
+      row._lod = {
+        geomLoaded: false,
+        geomLoading: false,
+        texTier: 0,
+        texLoadingTier: 0,
+        lastUsed: 0,
+        inFrustum: false,
+      };
 
-      // Glowing border
       const edges = new THREE.EdgesGeometry(geom, 30);
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: 0x00ffff,
-        linewidth: 2,
-        transparent: true,
-        opacity: 0.8,
-        toneMapped: false
-      });
-      const edgesMesh = new THREE.LineSegments(edges, edgeMat);
+      const edgesMesh = new THREE.LineSegments(edges, sharedEdgeMat);
       edgesMesh.userData = row;
+      row._edgesMesh = edgesMesh;
       mesh.add(edgesMesh);
+
       patchGroup.add(mesh);
       clickable.push(mesh);
+      return mesh;
+    }
 
-      const labelEl = document.createElement('div');
-      labelEl.className = 'label';
-      labelEl.textContent = basename(row.file);
+    function downgradePatchTexture(mesh) {
+      const lod = mesh.userData._lod;
+      if (!lod || lod.texTier === 0) return;
+      if (mesh.material.map) {
+        mesh.material.map.dispose();
+        mesh.material.map = null;
+      }
+      mesh.material.color.setHex(0x061018);
+      mesh.material.opacity = 0.28;
+      mesh.material.depthWrite = false;
+      mesh.material.needsUpdate = true;
+      lod.texTier = 0;
+    }
+
+    function evictPatchTextures() {
+      const buckets = { 1: [], 2: [], 3: [], 4: [] };
+      const limits = {
+        1: patchLOD.maxTier1,
+        2: patchLOD.maxTier2,
+        3: patchLOD.maxTier3,
+        4: patchLOD.maxTier4,
+      };
+      for (const mesh of clickable) {
+        const lod = mesh.userData._lod;
+        if (lod && lod.texTier >= 1) buckets[lod.texTier].push(mesh);
+      }
+      for (const tier of [4, 3, 2, 1]) {
+        const list = buckets[tier];
+        if (list.length <= limits[tier]) continue;
+        // Prefer evicting off-screen meshes first, then least-recently-used
+        list.sort((a, b) => {
+          const offA = a.userData._lod.inFrustum ? 1 : 0;
+          const offB = b.userData._lod.inFrustum ? 1 : 0;
+          if (offA !== offB) return offA - offB;
+          return a.userData._lod.lastUsed - b.userData._lod.lastUsed;
+        });
+        let excess = list.length - limits[tier];
+        for (const m of list) {
+          if (excess <= 0) break;
+          if (m.userData._lod.inFrustum && tier < 4) continue;
+          downgradePatchTexture(m);
+          excess--;
+        }
+      }
+    }
+
+    function loadPatchTextureForTier(row, tier) {
+      if (tier === 1) {
+        return textureLoader.loadAsync(deriveThumbSmUrl(row)).catch(() =>
+          textureLoader.loadAsync(deriveThumbUrl(row))
+        );
+      }
+      if (tier === 2) {
+        return textureLoader.loadAsync(deriveThumbUrl(row));
+      }
+      if (tier === 3) {
+        return textureLoader.loadAsync(deriveMediumUrl(row)).catch(() =>
+          textureLoader.loadAsync(deriveThumbUrl(row))
+        );
+      }
+      return textureLoader.loadAsync(deriveImageUrl(row)).catch(() =>
+        textureLoader.loadAsync(deriveMediumUrl(row))
+      );
+    }
+
+    function pumpPatchQueue() {
+      // Textures and curved geometries run in independent pools so images appear immediately
+      while (patchLOD.texInFlight < patchLOD.maxTexConcurrent && patchLOD.texQueue.length > 0) {
+        const job = patchLOD.texQueue.shift();
+        const mesh = job.mesh;
+        const row = mesh.userData;
+        const lod = row._lod;
+        if (!lod || !mesh.visible || !lod.inFrustum) continue;
+        if (lod.texTier >= job.tier || lod.texLoadingTier >= job.tier) continue;
+
+        lod.texLoadingTier = job.tier;
+        patchLOD.texInFlight++;
+        loadPatchTextureForTier(row, job.tier).then(tex => {
+          if (lod.texTier >= job.tier) {
+            tex.dispose();
+            return;
+          }
+          tex.colorSpace = THREE.SRGBColorSpace;
+          if (job.tier >= 2) tex.anisotropy = patchLOD.maxAniso;
+          if (mesh.material.map) mesh.material.map.dispose();
+          mesh.material.map = tex;
+          mesh.material.color.setHex(0xffffff);
+          mesh.material.opacity = 1.0;
+          mesh.material.depthWrite = true;
+          mesh.material.needsUpdate = true;
+          lod.texTier = job.tier;
+          lod.lastUsed = performance.now();
+          evictPatchTextures();
+          if (job.stepUp) scheduleLODUpdate();
+        }).catch(err => {
+          console.warn('Patch texture load failed:', row.file, err);
+        }).finally(() => {
+          if (lod.texLoadingTier === job.tier) lod.texLoadingTier = 0;
+          patchLOD.texInFlight--;
+          pumpPatchQueue();
+        });
+      }
+
+      while (patchLOD.geomInFlight < patchLOD.maxGeomConcurrent && patchLOD.geomQueue.length > 0) {
+        const job = patchLOD.geomQueue.shift();
+        const mesh = job.mesh;
+        const row = mesh.userData;
+        const lod = row._lod;
+        if (!lod || !mesh.visible || !lod.inFrustum) continue;
+        if (lod.geomLoaded || lod.geomLoading) continue;
+
+        lod.geomLoading = true;
+        patchLOD.geomInFlight++;
+        fetch(derivePatchUrl(row)).then(r => {
+          if (!r.ok) throw new Error(`Patch JSON ${r.status}`);
+          return r.json();
+        }).then(patchData => {
+          const newGeom = buildPatchGeometry(patchData, row._radius);
+          const oldGeom = mesh.geometry;
+          mesh.geometry = newGeom;
+          oldGeom.dispose();
+
+          if (row._edgesMesh) {
+            const oldEdge = row._edgesMesh.geometry;
+            row._edgesMesh.geometry = new THREE.EdgesGeometry(newGeom, 30);
+            oldEdge.dispose();
+          }
+          lod.geomLoaded = true;
+        }).catch(err => {
+          console.warn('Patch geometry load failed:', row.file, err);
+          lod.geomLoaded = true; // keep placeholder without retrying endlessly
+        }).finally(() => {
+          lod.geomLoading = false;
+          patchLOD.geomInFlight--;
+          pumpPatchQueue();
+        });
+      }
+    }
+
+    function updateLOD() {
+      if (galleryOpen) return;
+      camera.updateMatrixWorld();
+      patchLOD.lastCamPos.copy(camera.position);
+      patchLOD.lastCamFov = camera.fov;
+
+      // Build padded frustum (1.2x FOV) so patches & tiles preload smoothly before entering view
+      const pCam = patchLOD.paddedCam;
+      pCam.fov = Math.min(135, camera.fov * 1.2);
+      pCam.aspect = camera.aspect;
+      pCam.near = camera.near;
+      pCam.far = camera.far;
+      pCam.position.copy(camera.position);
+      pCam.quaternion.copy(camera.quaternion);
+      pCam.updateMatrixWorld();
+      pCam.updateProjectionMatrix();
+
+      patchLOD.projScreenMat.multiplyMatrices(pCam.projectionMatrix, pCam.matrixWorldInverse);
+      patchLOD.frustum.setFromProjectionMatrix(patchLOD.projScreenMat);
+
+      const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+      updateSkyTiles(patchLOD.frustum, camForward);
+
+      const now = performance.now();
+      const geomJobs = [];
+      const texJobs = [];
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const vh = (window.innerHeight || 900) * dpr;
+
+      for (const mesh of clickable) {
+        const row = mesh.userData;
+        const lod = row._lod;
+        if (!mesh.visible || !lod) {
+          if (lod) lod.inFrustum = false;
+          continue;
+        }
+        const bs = mesh.geometry.boundingSphere;
+        const inFrustum = bs ? patchLOD.frustum.intersectsSphere(bs) : false;
+        lod.inFrustum = inFrustum;
+        if (!inFrustum) continue;
+
+        lod.lastUsed = now;
+        const pxSize = (row._maxExtentDeg / camera.fov) * vh;
+
+        if (!lod.geomLoaded && !lod.geomLoading) {
+          geomJobs.push({ kind: 'geom', mesh, score: pxSize });
+        }
+
+        const origMaxDim = Math.max(parseInt(row.width_px) || 0, parseInt(row.height_px) || 0);
+        const canTier4 = !IS_MOBILE && origMaxDim > 2048 && origMaxDim <= patchLOD.maxTexDim;
+        const canTier3 = origMaxDim > 1024;
+
+        let desiredTier = 0;
+        if (pxSize >= 1600 && canTier4) desiredTier = 4;
+        else if (pxSize >= 650 && canTier3) desiredTier = 3;
+        else if (pxSize >= 140) desiredTier = 2;
+        else if (pxSize >= 12) desiredTier = 1;
+
+        if (desiredTier > lod.texTier && desiredTier > lod.texLoadingTier) {
+          // If patch has no texture yet, load fast low-res first, then step up automatically
+          const nextTier = (lod.texTier === 0 && desiredTier >= 3) ? 2 : desiredTier;
+          const urgency = (lod.texTier === 0 ? 10000 : 0) + pxSize;
+          texJobs.push({ kind: 'tex', mesh, tier: nextTier, stepUp: nextTier < desiredTier, score: urgency });
+        }
+      }
+
+      geomJobs.sort((a, b) => b.score - a.score);
+      texJobs.sort((a, b) => b.score - a.score);
+      patchLOD.geomQueue = geomJobs;
+      patchLOD.texQueue = texJobs;
+      pumpPatchQueue();
+      evictPatchTextures();
+    }
+
+    function scheduleLODUpdate(immediate = false) {
+      if (galleryOpen) return;
+      const now = performance.now();
+      if (immediate || now - patchLOD.lastRun > 45) {
+        if (patchLOD.timer) { clearTimeout(patchLOD.timer); patchLOD.timer = null; }
+        patchLOD.lastRun = now;
+        updateLOD();
+        return;
+      }
+      if (!patchLOD.timer) {
+        patchLOD.timer = setTimeout(() => {
+          patchLOD.timer = null;
+          patchLOD.lastRun = performance.now();
+          updateLOD();
+        }, 45);
+      }
     }
 
     function panelHtml(row) {
@@ -1725,6 +2312,7 @@
       const exposures = [];
       const filters = [
         {key: 'OSC', images: 'OSC total images', exptime: 'OSC exptime'},
+        {key: 'Dualband', images: 'Dualband total images', exptime: 'Dualband exptime'},
         {key: 'L', images: 'L total images', exptime: 'L exptime'},
         {key: 'R', images: 'R total images', exptime: 'R exptime'},
         {key: 'G', images: 'G total images', exptime: 'G exptime'},
@@ -1753,30 +2341,44 @@
       `;
     }
 
+    let activePanelFile = null;
+
     function showPanel(row) {
+      if (activePanelFile === row.file && panelEl.style.display === 'block') return;
+      activePanelFile = row.file;
       const title  = rowTitle(row);
       panelEl.style.display = 'block';
       panelEl.innerHTML = `
         <h2>${title}</h2>
         ${panelHtml(row)}
-        <img src="${deriveThumbUrl(row)}" alt="${title}">
+        <img src="${deriveThumbUrl(row)}" decoding="async" alt="${title}">
       `;
       helpPanelEl.style.display = 'none';
       helpToggleEl.style.background = 'rgba(0,0,0,.7)';
     }
 
     function hidePanel(row) {
+      if (activePanelFile === null && panelEl.style.display === 'none') return;
+      activePanelFile = null;
       panelEl.style.display = 'none';
       panelEl.innerHTML = '';
     }
 
+    let lightboxSessionId = 0;
+
     function expandedView(force_row = null, navRows = null) {
       freezeCycle = true;
+      const sessionId = ++lightboxSessionId;
 
       const row = force_row ? force_row : getHoveredRow();
       const navIndex = navRows ? navRows.indexOf(row) : -1;
       const hasGalleryNav = Boolean(navRows && navRows.length > 1 && navIndex >= 0);
       const hasSkyNav = !force_row && hoveredMeshes.length > 0;
+
+      const thumbUrl = deriveThumbUrl(row);
+      const mediumUrl = deriveMediumUrl(row);
+      const fullUrl = deriveImageUrl(row);
+      const isSmallOriginal = Math.max(parseInt(row.width_px) || 0, parseInt(row.height_px) || 0) <= 2048;
 
       overlayEl.style.display = 'block';
       overlayContentEl.innerHTML = `
@@ -1787,6 +2389,7 @@
             <button id="zoomReset">🏠</button>
             <button id="zoomOut">-</button>
             <button id="zoomIn">+</button>
+            <button id="zoomResBadge" title="Click to load full resolution">Loading HD…</button>
             <button id="zoomBack">\<\<</button>
             <button id="zoomForward">\>\></button>
             <button id="overlayClose">X</button>
@@ -1796,14 +2399,70 @@
             ${panelHtml(row)}
             </div>
             <div class="zoom-stage" id="zoomStage">
-              <img src="${deriveImageUrl(row)}" alt="${basename(row.file)}">
+              <img id="zoomImg" src="${thumbUrl}" decoding="async" alt="${basename(row.file)}">
             </div>
           </div>
           <div class="zoom-hint">Pinch, drag, wheel, double-click.</div>
         </div>
       `;
 
+      const zoomImg = overlayContentEl.querySelector('#zoomImg');
+      const resBadge = overlayContentEl.querySelector('#zoomResBadge');
+      let currentTier = 1; // 1 = thumb, 2 = medium, 3 = full
+      let fullRequested = false;
+
+      function loadFullRes() {
+        if (fullRequested || currentTier >= 3) return;
+        fullRequested = true;
+        resBadge.textContent = 'Loading Full…';
+        resBadge.classList.remove('loaded');
+        const loader = new Image();
+        loader.decoding = 'async';
+        loader.src = fullUrl;
+        const done = () => {
+          if (sessionId !== lightboxSessionId) return;
+          currentTier = 3;
+          zoomImg.src = fullUrl;
+          resBadge.textContent = 'Full Res';
+          resBadge.classList.add('loaded');
+          resBadge.title = 'Full resolution loaded';
+        };
+        loader.decode ? loader.decode().then(done).catch(() => {
+          loader.onload = done;
+          if (loader.complete && loader.naturalWidth) done();
+        }) : (loader.onload = done);
+      }
+
+      if (isSmallOriginal) {
+        loadFullRes();
+      } else {
+        const medLoader = new Image();
+        medLoader.decoding = 'async';
+        medLoader.src = mediumUrl;
+        const applyMed = () => {
+          if (sessionId !== lightboxSessionId || currentTier >= 2) return;
+          currentTier = 2;
+          zoomImg.src = mediumUrl;
+          resBadge.textContent = 'HD · Load Full';
+          resBadge.classList.add('loaded');
+          resBadge.title = 'Viewing 2048px HD; zoom in >2× or click for full resolution';
+        };
+        const medFail = () => {
+          if (sessionId !== lightboxSessionId) return;
+          loadFullRes();
+        };
+        if (medLoader.decode) {
+          medLoader.decode().then(applyMed).catch(medFail);
+        } else {
+          medLoader.onload = applyMed;
+          medLoader.onerror = medFail;
+        }
+      }
+
+      resBadge.onclick = () => loadFullRes();
+
       overlayContentEl.querySelector('#overlayClose').onclick = () => {
+        lightboxSessionId++;
         overlayEl.style.display = 'none';
       };
       const forwardBtn = overlayContentEl.querySelector('#zoomForward');
@@ -1842,6 +2501,9 @@
 
       const apply = () => {
         stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        if (scale >= 2.0 && !fullRequested) {
+          loadFullRes();
+        }
       };
 
       const reset = () => {
@@ -2053,7 +2715,7 @@
 
     function isUIEvent(event) {
       return event.target.closest(
-        '#panel, #listSidebar, #listToggle, #galleryToggle, #galleryView, #copyButton, #overlay, #status, #zoomPanel, #helpPanel, #helpToggle'
+        '#panel, #listSidebar, #listToggle, #galleryToggle, #galleryView, #copyButton, #overlay, #status, #copyright, #zoomPanel, #helpPanel, #helpToggle'
       );
     }
 
@@ -2086,6 +2748,8 @@
         return;
       }
 
+      if (didDrag && event.buttons) return;
+
       pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
       pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
 
@@ -2114,8 +2778,8 @@
     }
 
     async function reloadCatalog() {
-      setStatus('Loading CSV...');
-      panelEl.style.display = 'none';
+      setStatus('Loading catalog...');
+      hidePanel();
       clearPatches();
       try {
         const rows = await loadCsv(CSV_URL);
@@ -2124,7 +2788,6 @@
         if (galleryOpen) {
           buildGallery();
         }
-        setStatus(`Loading ${solved.length} curved patches...`);
 
         // Sort by angular area descending (larger/deeper)
         solved.sort((a, b) => {
@@ -2137,21 +2800,19 @@
         for (const row of solved) {
           // zOffset: rank-based depth + deterministic tie-breaker
           row.zOffset = rank / (solved.length * 4);
-          try {
-            await addPatch(row);
-          } catch (err) {
-            console.warn('Skipping patch', row.file, err);
-          }
+          createPatchPlaceholder(row);
           rank++;
         }
         clickable.sort((a, b) => (b.userData.mtime ?? '').localeCompare(a.userData.mtime ?? ''));
         showAllPatches();
+        fully_loaded = true;
         setStatus(`Showing ${clickable.length} patches.`);
+        scheduleLODUpdate(true);
       } catch (err) {
         console.error(err);
         setStatus(`Error: ${err.message}`);
+        fully_loaded = true;
       }
-      fully_loaded = true;
     }
 
     window.addEventListener('pointerdown', onPointerDown);
@@ -2162,16 +2823,18 @@
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
       labelRenderer.setSize(window.innerWidth, window.innerHeight);
+      scheduleLODUpdate();
     });
 
     function onWheel(event) {
       event.preventDefault();
       const zoomFactor = event.deltaY > 0 ? 1.08 : 0.92;
       camera.fov = THREE.MathUtils.clamp(camera.fov * zoomFactor, 1, 100);
-      buildSolarSystemObjects();
+      updateSolarSystemLabelOffsets();
       camera.updateProjectionMatrix();
       controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
       scheduleHashUpdate();
+      scheduleLODUpdate();
     }
 
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
@@ -2209,7 +2872,8 @@
             camera.fov = THREE.MathUtils.clamp(camera.fov * ratio, 1, 100);
             camera.updateProjectionMatrix();
             controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
-            buildSolarSystemObjects();
+            updateSolarSystemLabelOffsets();
+            scheduleLODUpdate();
           }
           lastPinchDist = dist;
         }
@@ -2241,17 +2905,30 @@
 
         // Also keep rotateSpeed in sync with the live fov (your existing behavior)
         controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
+        updateSolarSystemLabelOffsets();
 
         if (flyState.t >= 1) {
+          const targetRow = flyState.row;
           controls.enabled = true;   // OrbitControls re-syncs from camera.position on first update()
           flyState = null;
           scheduleHashUpdate();
+          scheduleLODUpdate(true);
+          if (targetRow && !galleryOpen) {
+            freezeCycle = true;
+            showPanel(targetRow);
+          }
         }
       } else {
         controls.update();
       }
 
       if (!galleryOpen) {
+        if (
+          Math.abs(camera.fov - patchLOD.lastCamFov) > 0.05 ||
+          camera.position.distanceToSquared(patchLOD.lastCamPos) > 1e-6
+        ) {
+          scheduleLODUpdate();
+        }
         renderer.render(scene, camera);
         labelRenderer.render(scene, camera);
       }
@@ -2362,8 +3039,11 @@
       }, 1200);
     }
 
-    // Update hash whenever OrbitControls moves the camera
-    controls.addEventListener('change', scheduleHashUpdate);
+    // Update hash & LOD whenever OrbitControls moves the camera
+    controls.addEventListener('change', () => {
+      scheduleHashUpdate();
+      scheduleLODUpdate();
+    });
 
     function copyCurrentLink(targetBtn, defaultHtml) {
       const newHash = galleryOpen ? encodeGalleryHash() : encodeViewHash();
@@ -2393,6 +3073,7 @@
     const galleryCopyDefaultHtml = galleryCopyBtn.innerHTML;
     galleryCopyBtn.onclick = () => copyCurrentLink(galleryCopyBtn, galleryCopyDefaultHtml);
 
+    initSkyPyramid();
     buildRaDecOverlay();
     buildAntisolarRing();
     buildSolarSystemObjects();

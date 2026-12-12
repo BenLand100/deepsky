@@ -130,11 +130,40 @@
       touch-action: none;
     }
     .zoom-stage {
+      position: relative;
       width: 100%;
       height: 100%;
       transform-origin: 0 0;
       will-change: transform;
       cursor: grab;
+    }
+    .zoom-dso-svg {
+      position: absolute;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 5;
+    }
+    .zoom-dso-svg text {
+      font-family: system-ui, sans-serif;
+      font-weight: 500;
+      paint-order: stroke;
+      stroke: rgba(0, 0, 0, 0.9);
+      stroke-linejoin: round;
+    }
+    #zoomDsoToggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      color: #aaa;
+    }
+    #zoomDsoToggle.active,
+    #zoomInfo.active {
+      color: #5eead4;
+      border-color: rgba(94, 234, 212, 0.45);
+      background: rgba(15, 55, 55, 0.72);
     }
     .zoom-stage.dragging {
       cursor: grabbing;
@@ -223,22 +252,51 @@
     }
 
     .label { color: #fff; font: 12px/1.2 system-ui, sans-serif; text-shadow: 0 0 8px rgba(0,0,0,.95); white-space: nowrap; pointer-events: none; }
+    .dso-label {
+      font: 500 11px/1.15 system-ui, sans-serif;
+      letter-spacing: 0.01em;
+      text-shadow: 0 0 5px rgba(0,0,0,.95), 0 1px 2px rgba(0,0,0,.95);
+      white-space: nowrap;
+      pointer-events: none;
+      user-select: none;
+    }
+    .dso-label .dso-sub {
+      opacity: 0.78;
+      font-weight: 400;
+    }
 
     #listToggle {
-      position: absolute;
-      top: 12px;
-      left: 12px;
+      position: fixed;
+      top: 13px;
+      left: 60px;
       z-index: 1001;
-      background: rgba(0,0,0,.7);
-      border: 1px solid rgba(255,255,255,.15);
-      border-radius: 50%;
-      width: 40px;
-      height: 40px;
-      font-size: 18px;
+      background: rgba(0,0,0,.55);
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 8px;
+      color: #aaa;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      font-size: 17px;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       pointer-events: auto;
       backdrop-filter: blur(10px);
-      transition: background 0.15s, color 0.15s;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    #listToggle:hover {
+      background: rgba(255,255,255,.15);
+    }
+    #listToggle.active {
+      color: #5eead4;
+      border-color: rgba(94, 234, 212, 0.45);
+      background: rgba(15, 55, 55, 0.65);
+    }
+    #listToggle.active:hover {
+      background: rgba(20, 75, 75, 0.78);
     }
 
     #listSidebar {
@@ -461,9 +519,9 @@
     }
 
     #galleryToggle {
-      position: absolute;
+      position: fixed;
       top: 12px;
-      left: 60px;
+      left: 12px;
       z-index: 1001;
       background: rgba(0,0,0,.7);
       border: 1px solid rgba(255,255,255,.15);
@@ -486,7 +544,7 @@
     #copyButton {
       position: fixed;
       top: 13px;
-      left: 112px;
+      left: 152px;
       z-index: 30;
       background: rgba(0,0,0,.5);
       border: 1px solid rgba(255,255,255,.18);
@@ -499,6 +557,38 @@
       gap: 6px;
       font-size: 13px;
       transition: background .15s;
+    }
+
+    #dsoToggle {
+      position: fixed;
+      top: 13px;
+      left: 106px;
+      z-index: 30;
+      background: rgba(0,0,0,.55);
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 8px;
+      color: #aaa;
+      padding: 10px;
+      height: 38px;
+      width: 38px;
+      box-sizing: border-box;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(10px);
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    #dsoToggle:hover {
+      background: rgba(255,255,255,.15);
+    }
+    #dsoToggle.active {
+      color: #5eead4;
+      border-color: rgba(94, 234, 212, 0.45);
+      background: rgba(15, 55, 55, 0.65);
+    }
+    #dsoToggle.active:hover {
+      background: rgba(20, 75, 75, 0.78);
     }
 
     #galleryView {
@@ -517,7 +607,7 @@
       flex-wrap: wrap;
       align-items: safe center;
       gap: 8px 10px;
-      padding: 10px 16px;
+      padding: 12px 12px;
       background: rgba(12, 12, 16, .92);
       border-bottom: 1px solid rgba(255,255,255,.12);
       backdrop-filter: blur(10px);
@@ -541,13 +631,35 @@
       background: rgba(255,255,255,.18);
     }
 
-    #galleryBackBtn {
-      background: rgba(50,0,0,.7) !important;
-      font-weight: 600;
+    #galleryHeader #galleryBackBtn {
+      background: rgba(0,0,0,.7);
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
+      backdrop-filter: blur(10px);
     }
 
-    #galleryBackBtn:hover {
-      background: rgba(100,0,0,.75) !important;
+    #galleryHeader #galleryBackBtn:hover {
+      background: rgba(255,255,255,.18);
+    }
+
+    #galleryHeader #galleryCopyBtn {
+      background: rgba(0,0,0,.5);
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 8px;
+      color: #fff;
+      height: 38px;
+      min-width: 38px;
+      padding: 10px;
+      box-sizing: border-box;
+      justify-content: center;
+    }
+
+    #galleryHeader #galleryCopyBtn:hover {
+      background: rgba(255,255,255,.15);
     }
 
     #galleryFilters {
@@ -711,8 +823,12 @@
         left: 12px;
       }
 
-      #copyButton {
+      #dsoToggle {
         left: 60px;
+      }
+
+      #copyButton {
+        left: 106px;
       }
 
       #galleryGridWrap {
@@ -752,13 +868,19 @@
       <div id="status">Loading...</div>
       <div id="copyright"><a href="https://ben.land/">Copyright 2023-2026 Benjamin J. Land</a></div>
     </div>
-    <button id="listToggle" title='Toggle image list'>☰</button>
     <button id="galleryToggle" title='Open thumbnail gallery' aria-label='Open thumbnail gallery'>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
         <rect x="3" y="3" width="7" height="7" rx="1"/>
         <rect x="14" y="3" width="7" height="7" rx="1"/>
         <rect x="3" y="14" width="7" height="7" rx="1"/>
         <rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>
+    </button>
+    <button id="listToggle" aria-pressed="false" title='Toggle image list'>☰</button>
+    <button id="dsoToggle" class="active" aria-pressed="true" aria-label="Toggle galaxy, nebula &amp; cluster overlays" title="Toggle galaxy, nebula &amp; cluster overlays">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+        <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-30 12 12)"/>
+        <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
       </svg>
     </button>
     <button id='copyButton' title='Copy link to this view'>
@@ -773,13 +895,18 @@
     </div>
     <section id="galleryView" aria-label="Image Gallery">
       <header id="galleryHeader">
-        <button id="galleryBackBtn" title="Return to 3D sky view">← Sky</button>
-        <button id="galleryCopyBtn" title="Copy direct link to this gallery view">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+        <button id="galleryBackBtn" title="Return to 3D sky view" aria-label="Return to 3D sky view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="19" height="19" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <ellipse cx="12" cy="12" rx="4" ry="9"/>
+            <path d="M3.5 9h17M3.5 15h17"/>
+          </svg>
+        </button>
+        <button id="galleryCopyBtn" title="Copy direct link to this gallery view" aria-label="Copy direct link to this gallery view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
           </svg>
-          <span>Link</span>
         </button>
         <div id="galleryFilters"><!-- dynamic filter controls --></div>
         <span id="galleryCount">Loading…</span>
@@ -794,17 +921,15 @@
       <button id="helpClose">X</button>
       <h2>Ben's Deep Sky</h2>
       <p>
-        This is  an interactive 3D representation of the celestial sphere with pictures of deep space objects from my <a href="https://ben.land/categories/astrophotography/">astrophotography hobby</a> projected onto their true locations.
-        You may also be interested in <a href="https://ben.land/astro/">a less interactive gallery</a> of these images.
+        This is  an interactive 3D representation of the celestial sphere with pictures of deep space objects I created while <a href="https://ben.land/categories/astrophotography/">learning astrophotography</a> projected onto their true locations and lightly annotated.
       </p>
       <h3>The Celestial Sphere</h3>
       <ul>
-        <li><strong>Background</strong> - roughly what you would see looking in a particular direction at night (see credits below).</li>
-        <li><strong>Celestial Coordinates</strong> - grid lines show right ascension (RA - "longitude") in hours and declination (DEC - "latitude") in degrees. The celestial sphere rotates once every 24hr to keep objects at consistent coordinates sans parallax and real motion.</li>
+        <li><strong>Background</strong> - roughly what you would see looking in a particular direction at night.</li>
+        <li><strong>Celestial Coordinates</strong> - grid lines show right ascension (RA - "longitude") in hours and declination (DEC - "latitude") in degrees. The celestial sphere rotates once every 24hr with respect to the Earth.</li>
         <li><strong>Ecliptic</strong> - the orange ring tilted relative to the celestial equator is the path the Sun takes through the sky every year.</li>
-        <li><strong>Planets, Sun, & Moon</strong> - these are shown at their true positions, right now, and update in near real time.</li>
-        <li><strong>Opposition</strong> - labels on the Ecliptic are the time of year that position is opposite the Sun, which is on the RA that crosses the meridian at local midnight.</li>
-        <li><strong>Zenith</strong> - or "straight up" would be would be at the opposition RA plus the current hour of the day combined with the DEC equal to your latitude; Philadelphia is +45 latitude, and this page opens to a zenith view at midnight at that location.</li>
+        <li><strong>Planets, Sun, & Moon</strong> - shown at their true positions and update in near real time.</li>
+        <li><strong>Opposition</strong> - this point on the Ecliptic is directly opposite the sun, and reaches maximum altitude at midnight.</li>
       </ul>
       <h3>Navigation</h3>
       <ul>
@@ -816,16 +941,22 @@
       <h3>List Panel (☰) &amp; Gallery (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" style="vertical-align:-0.12em;" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>)</h3>
       <ul>
         <li>Filter images by name, camera, or type</li>
-        <li><strong>Click a list item</strong> (or <strong>🎯</strong> in gallery) — fly to image on the sky</li>
+        <li><strong>🎯</strong> — fly to image on the sky</li>
         <li><strong>👁</strong> — toggle visibility on the sky</li>
         <li><strong>⛶</strong> — open expanded view</li>
+        <li><strong>Click</strong> - fly to (☰) / expanded view (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" style="vertical-align:-0.12em;" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>)
       </ul>
+      <h3>Annotations (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" style="vertical-align:-0.15em;" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>)</h3>
+      <p>Toggle name and catalog informational overlays</p>
       <h3>Credits</h3>
       <p>
         The background image is provided by NASA/Goddard Space Flight Center
         <a href="https://svs.gsfc.nasa.gov/4851/">Scientific Visualization Studio</a>.
+        Deep sky object overlays use the <a href="https://github.com/mattiaverga/OpenNGC">OpenNGC</a> catalog
+        by Mattia Verga (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC-BY-SA-4.0</a>)
+        and the Sharpless H II catalog (S. Sharpless 1959, ApJS 4, 257) via <a href="https://siril.org/">Siril</a>.
         The other images are of <a href="https://ben.land/post/2025/12/30/deep-sky-images-vol-three/">my own creation</a>.
-        This interactive viewer was created with the help of several AI coding platforms, and its source is <a href="https://github.com/BenLand100/deepsky">on my GitHub</a>.
+        This interactive viewer was created with the help of several AI coding platforms, and its source is <a href="https://github.com/BenLand100/deepsky">on my GitHub</a> if you would like to host your own.
       </p>
     </div>
     <div id="overlay" style="display:none;">
@@ -847,6 +978,7 @@
     const THUMB_BASE_URL = './thumbs';
     const THUMB_SM_BASE_URL = './thumbs_sm';
     const PATCH_BASE_URL = './patches';
+    const DSO_CATALOG_URL = './dso_catalog.json';
     const SKY_URL = './starmap.jpg';
     const SKY_TILES_BASE_URL = './sky_tiles';
     const SKY_RADIUS = 850;
@@ -932,6 +1064,9 @@
 
     const solarGroup = new THREE.Group();
     overlayGroup.add(solarGroup);
+
+    const dsoGroup = new THREE.Group();
+    overlayGroup.add(dsoGroup);
 
     function clearSolarGroup() {
       solarGroup.traverse(obj => {
@@ -1379,30 +1514,398 @@
       });
     }
 
+/*** Deep Sky Object (Galaxies & Nebulae) Overlay ***/
+
+    const DSO_TYPE_STYLE = {
+      G:   { color: '#f4b860', hex: 0xf4b860, rgb: [0.957, 0.722, 0.376], label: 'Galaxy' },
+      N:   { color: '#5eead4', hex: 0x5eead4, rgb: [0.369, 0.918, 0.831], label: 'Nebula' },
+      PN:  { color: '#38bdf8', hex: 0x38bdf8, rgb: [0.220, 0.741, 0.973], label: 'Planetary Nebula' },
+      SNR: { color: '#f472b6', hex: 0xf472b6, rgb: [0.957, 0.447, 0.714], label: 'Supernova Remnant' },
+      OC:  { color: '#a5b4fc', hex: 0xa5b4fc, rgb: [0.647, 0.706, 0.988], label: 'Open Cluster' },
+      GC:  { color: '#c084fc', hex: 0xc084fc, rgb: [0.753, 0.518, 0.988], label: 'Globular Cluster' },
+    };
+
+    const DSO_MAX_LABELS = IS_MOBILE ? 45 : 85;
+    let dsoCatalog = [];
+    let dsoSkyCandidates = [];
+    let dsoCatalogLoaded = false;
+    let dsoSkyEnabled = true;
+    const patchJsonCache = new Map();
+
+    const dsoLineGeom = new THREE.BufferGeometry();
+    const dsoLineMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const dsoLineSegments = new THREE.LineSegments(dsoLineGeom, dsoLineMat);
+    dsoLineSegments.frustumCulled = false;
+    dsoLineSegments.renderOrder = 100;
+    dsoGroup.add(dsoLineSegments);
+
+    const dsoLabelPool = [];
+    for (let i = 0; i < DSO_MAX_LABELS; i++) {
+      const el = document.createElement('div');
+      el.className = 'dso-label';
+      const obj = new CSS2DObject(el);
+      obj.visible = false;
+      dsoGroup.add(obj);
+      dsoLabelPool.push({ obj, el });
+    }
+
+    function dsoTangentBasis(raDeg, decDeg) {
+      const ra = THREE.MathUtils.degToRad(raDeg);
+      const dec = THREE.MathUtils.degToRad(decDeg);
+      const cosD = Math.cos(dec), sinD = Math.sin(dec);
+      const cosR = Math.cos(ra), sinR = Math.sin(ra);
+      // Unit position vector on celestial sphere
+      const px = cosD * cosR, py = sinD, pz = -cosD * sinR;
+      // North (increasing Dec) and East (increasing RA) unit tangent vectors
+      const nx = -sinD * cosR, ny = cosD, nz = sinD * sinR;
+      const ex = -sinR, ey = 0, ez = -cosR;
+      return { px, py, pz, nx, ny, nz, ex, ey, ez };
+    }
+
+    async function loadDsoCatalog() {
+      try {
+        const res = await fetch(DSO_CATALOG_URL);
+        if (!res.ok) throw new Error(`DSO catalog ${res.status}`);
+        const data = await res.json();
+        const raw = data.objects || [];
+        dsoCatalog = raw.map(o => {
+          const [id, name, type, ra, dec, mag, maj, min, pa] = o;
+          const b = dsoTangentBasis(ra, dec);
+          return {
+            id,
+            name: name || '',
+            type,
+            ra,
+            dec,
+            mag: mag !== null && mag !== undefined ? mag : null,
+            maj: maj !== null && maj !== undefined ? maj : null,
+            min: min !== null && min !== undefined ? min : null,
+            pa: pa !== null && pa !== undefined ? pa : null,
+            px: b.px, py: b.py, pz: b.pz,
+            nx: b.nx, ny: b.ny, nz: b.nz,
+            ex: b.ex, ey: b.ey, ez: b.ez,
+          };
+        });
+        dsoCatalogLoaded = true;
+        rebuildDsoSkyCandidates();
+        updateDsoSkyOverlay();
+      } catch (err) {
+        console.warn('Could not load DSO catalog:', err);
+      }
+    }
+
+    function rebuildDsoSkyCandidates() {
+      if (!dsoCatalogLoaded || clickable.length === 0) {
+        dsoSkyCandidates = [];
+        return;
+      }
+      const cones = [];
+      for (const mesh of clickable) {
+        const row = mesh.userData;
+        const ra = parseFloat(row.center_ra_deg);
+        const dec = parseFloat(row.center_dec_deg);
+        if (!Number.isFinite(ra) || !Number.isFinite(dec)) continue;
+        const radDeg = parseFloat(row.radius_deg) ||
+          Math.hypot(parseFloat(row.extent_width_deg) || 1, parseFloat(row.extent_height_deg) || 1) * 0.55;
+        const nearDeg = Math.min(179, Math.max(radDeg * 1.15, radDeg + 0.35));
+        const v = radecToVec3(ra, dec, 1).normalize();
+        cones.push({
+          mesh,
+          cx: v.x, cy: v.y, cz: v.z,
+          nearRad: THREE.MathUtils.degToRad(nearDeg),
+        });
+      }
+
+      const filtered = [];
+      for (let i = 0; i < dsoCatalog.length; i++) {
+        const obj = dsoCatalog[i];
+        // Account for the object's own angular radius so tight crops of large nebulae still match
+        const objRad = THREE.MathUtils.degToRad(Math.min(1.5, (obj.maj || 0) / 120));
+        let nearMeshes = null;
+        for (let j = 0; j < cones.length; j++) {
+          const c = cones[j];
+          const dot = obj.px * c.cx + obj.py * c.cy + obj.pz * c.cz;
+          const thresh = Math.cos(Math.min(Math.PI, c.nearRad + objRad));
+          if (dot >= thresh) {
+            if (!nearMeshes) nearMeshes = [];
+            nearMeshes.push(c.mesh);
+          }
+        }
+        if (nearMeshes) {
+          obj._nearMeshes = nearMeshes;
+          filtered.push(obj);
+        }
+      }
+      dsoSkyCandidates = filtered;
+    }
+
+    const _dsoProj = new THREE.Vector3();
+
+    function pushDsoReticle(verts, cols, obj, fovDeg, R) {
+      const st = DSO_TYPE_STYLE[obj.type] || DSO_TYPE_STYLE.G;
+      const [cr, cg, cb] = st.rgb;
+      const minRadDeg = Math.max(0.06, fovDeg * 0.0085);
+      let aDeg, bDeg;
+      if (obj.pa !== null && obj.maj && obj.min && obj.maj > 0) {
+        aDeg = Math.max((obj.maj / 60) * 0.5, minRadDeg);
+        const ratio = Math.max(0.22, Math.min(1, obj.min / obj.maj));
+        bDeg = Math.max(aDeg * ratio, minRadDeg * 0.55);
+      } else if (obj.maj) {
+        // Without a known position angle, draw a circle (average of axes if both present) so we don't invent a wrong orientation
+        const effDiamArcmin = (obj.min && obj.min > 0) ? (obj.maj + obj.min) * 0.5 : obj.maj;
+        aDeg = Math.max((effDiamArcmin / 60) * 0.5, minRadDeg);
+        bDeg = obj.type === 'G' ? Math.max(aDeg * 0.65, minRadDeg * 0.65) : aDeg;
+      } else {
+        aDeg = minRadDeg;
+        bDeg = obj.type === 'G' ? minRadDeg * 0.65 : minRadDeg;
+      }
+      const aRad = THREE.MathUtils.degToRad(aDeg);
+      const bRad = THREE.MathUtils.degToRad(bDeg);
+      const paRad = THREE.MathUtils.degToRad(obj.pa !== null ? obj.pa : (obj.type === 'G' ? 30 : 0));
+      const cosP = Math.cos(paRad), sinP = Math.sin(paRad);
+
+      // Major (u) and Minor (v) tangent axes: PA measured North through East
+      const ux = obj.nx * cosP + obj.ex * sinP;
+      const uy = obj.ny * cosP + obj.ey * sinP;
+      const uz = obj.nz * cosP + obj.ez * sinP;
+      const vx = -obj.nx * sinP + obj.ex * cosP;
+      const vy = -obj.ny * sinP + obj.ey * cosP;
+      const vz = -obj.nz * sinP + obj.ez * cosP;
+
+      function emitSeg(x1, y1, z1, x2, y2, z2) {
+        verts.push(x1, y1, z1, x2, y2, z2);
+        cols.push(cr, cg, cb, cr, cg, cb);
+      }
+
+      function ptOnSphere(du, dv) {
+        let x = obj.px + ux * du + vx * dv;
+        let y = obj.py + uy * du + vy * dv;
+        let z = obj.pz + uz * du + vz * dv;
+        const inv = R / Math.hypot(x, y, z);
+        return [x * inv, y * inv, z * inv];
+      }
+
+      if (obj.type === 'N' || obj.type === 'SNR') {
+        // Dashed circle/ellipse for nebulae & supernova remnants
+        const segs = 24;
+        for (let i = 0; i < segs; i += 2) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = ptOnSphere(Math.cos(t0) * aRad, Math.sin(t0) * bRad);
+          const p1 = ptOnSphere(Math.cos(t1) * aRad, Math.sin(t1) * bRad);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+      } else if (obj.type === 'PN') {
+        // Circle + 4 exterior crosshair ticks for planetary nebulae
+        const segs = 16;
+        for (let i = 0; i < segs; i++) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = ptOnSphere(Math.cos(t0) * aRad, Math.sin(t0) * aRad);
+          const p1 = ptOnSphere(Math.cos(t1) * aRad, Math.sin(t1) * aRad);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+        const tickIn = aRad * 1.0, tickOut = aRad * 1.65;
+        for (let k = 0; k < 4; k++) {
+          const ang = (k * Math.PI) / 2;
+          const p0 = ptOnSphere(Math.cos(ang) * tickIn, Math.sin(ang) * tickIn);
+          const p1 = ptOnSphere(Math.cos(ang) * tickOut, Math.sin(ang) * tickOut);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+      } else if (obj.type === 'OC') {
+        // Dotted circle for open clusters
+        const segs = 32;
+        for (let i = 0; i < segs; i += 2) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 0.7) / segs) * Math.PI * 2;
+          const p0 = ptOnSphere(Math.cos(t0) * aRad, Math.sin(t0) * aRad);
+          const p1 = ptOnSphere(Math.cos(t1) * aRad, Math.sin(t1) * aRad);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+      } else if (obj.type === 'GC') {
+        // Circle + interior '+' crosshair for globular clusters
+        const segs = 18;
+        for (let i = 0; i < segs; i++) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = ptOnSphere(Math.cos(t0) * aRad, Math.sin(t0) * aRad);
+          const p1 = ptOnSphere(Math.cos(t1) * aRad, Math.sin(t1) * aRad);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+        const h0 = ptOnSphere(-aRad, 0), h1 = ptOnSphere(aRad, 0);
+        const v0 = ptOnSphere(0, -aRad), v1 = ptOnSphere(0, aRad);
+        emitSeg(h0[0], h0[1], h0[2], h1[0], h1[1], h1[2]);
+        emitSeg(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2]);
+      } else {
+        // Solid oriented ellipse for galaxies
+        const segs = 20;
+        for (let i = 0; i < segs; i++) {
+          const t0 = (i / segs) * Math.PI * 2;
+          const t1 = ((i + 1) / segs) * Math.PI * 2;
+          const p0 = ptOnSphere(Math.cos(t0) * aRad, Math.sin(t0) * bRad);
+          const p1 = ptOnSphere(Math.cos(t1) * aRad, Math.sin(t1) * bRad);
+          emitSeg(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+      }
+      return aRad;
+    }
+
+    function updateDsoSkyOverlay() {
+      if (!dsoSkyEnabled || !dsoCatalogLoaded || galleryOpen) {
+        dsoGroup.visible = false;
+        for (const p of dsoLabelPool) p.obj.visible = false;
+        return;
+      }
+      dsoGroup.visible = true;
+
+      camera.updateMatrixWorld();
+      const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+      const fov = camera.fov;
+      const aspect = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
+      const halfDiagRad = THREE.MathUtils.degToRad(fov * 0.5) * Math.hypot(1, aspect) * 1.08;
+      const minCos = Math.cos(Math.min(Math.PI, halfDiagRad));
+
+      // FOV-adaptive visibility budget & faintness cutoff
+      let maxCount, magLimit, minMajArcmin;
+      if (fov >= 40) {
+        maxCount = IS_MOBILE ? 22 : 38;
+        magLimit = 9.5;
+        minMajArcmin = 25;
+      } else if (fov >= 18) {
+        maxCount = IS_MOBILE ? 30 : 52;
+        magLimit = 11.5;
+        minMajArcmin = 10;
+      } else if (fov >= 7) {
+        maxCount = IS_MOBILE ? 38 : 68;
+        magLimit = 13.5;
+        minMajArcmin = 4;
+      } else {
+        maxCount = DSO_MAX_LABELS;
+        magLimit = 18.0;
+        minMajArcmin = 0;
+      }
+
+      const R = SKY_RADIUS * 0.70;
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 720;
+      const verts = [];
+      const cols = [];
+      const placed = []; // screen-space [sx, sy] for decluttering
+      let used = 0;
+
+      for (let i = 0; i < dsoSkyCandidates.length && used < maxCount; i++) {
+        const obj = dsoSkyCandidates[i];
+        // Only show if at least one nearby image is currently visible
+        if (!obj._nearMeshes || !obj._nearMeshes.some(m => m.visible)) continue;
+
+        // Fast cone cull
+        const dot = obj.px * camForward.x + obj.py * camForward.y + obj.pz * camForward.z;
+        if (dot < minCos) continue;
+
+        // Magnitude / size filter (always allow Messier objects)
+        const isMessier = obj.id.startsWith('M ');
+        if (!isMessier) {
+          const passesMag = obj.mag !== null && obj.mag <= magLimit;
+          const passesMaj = obj.maj !== null && obj.maj >= minMajArcmin;
+          const isNamedNeb = (obj.type === 'N' || obj.type === 'SNR') && obj.name && fov < 48;
+          if (!passesMag && !passesMaj && !isNamedNeb) continue;
+        }
+
+        // Exact screen projection & NDC bounds check
+        _dsoProj.set(obj.px * R, obj.py * R, obj.pz * R).project(camera);
+        if (_dsoProj.z > 1 || _dsoProj.x < -0.96 || _dsoProj.x > 0.96 || _dsoProj.y < -0.94 || _dsoProj.y > 0.94) {
+          continue;
+        }
+        const sx = (_dsoProj.x * 0.5 + 0.5) * vw;
+        const sy = (-_dsoProj.y * 0.5 + 0.5) * vh;
+
+        // Screen-space decluttering against brighter already-placed objects
+        let collides = false;
+        for (let j = 0; j < placed.length; j++) {
+          const dx = Math.abs(sx - placed[j][0]);
+          const dy = Math.abs(sy - placed[j][1]);
+          if (dx < 82 && dy < 20) {
+            collides = true;
+            break;
+          }
+        }
+        if (collides) continue;
+        placed.push([sx, sy]);
+
+        const aRad = pushDsoReticle(verts, cols, obj, fov, R);
+        const st = DSO_TYPE_STYLE[obj.type] || DSO_TYPE_STYLE.G;
+
+        // Place label slightly below the reticle
+        const offsetRad = aRad + THREE.MathUtils.degToRad(Math.max(0.05, fov * 0.011));
+        let lx = obj.px - obj.nx * offsetRad;
+        let ly = obj.py - obj.ny * offsetRad;
+        let lz = obj.pz - obj.nz * offsetRad;
+        const invL = R / Math.hypot(lx, ly, lz);
+
+        const slot = dsoLabelPool[used++];
+        slot.obj.position.set(lx * invL, ly * invL, lz * invL);
+        slot.el.style.color = st.color;
+        if (obj.name && (fov < 35 || isMessier || (obj.maj && obj.maj >= 30))) {
+          slot.el.innerHTML = `${obj.id} <span class="dso-sub">· ${obj.name}</span>`;
+        } else {
+          slot.el.textContent = obj.id;
+        }
+        slot.obj.visible = true;
+      }
+
+      for (let i = used; i < dsoLabelPool.length; i++) {
+        dsoLabelPool[i].obj.visible = false;
+      }
+
+      dsoLineGeom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      dsoLineGeom.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      dsoLineGeom.computeBoundingSphere();
+    }
+
+    const dsoToggleBtn = document.getElementById('dsoToggle');
+    if (dsoToggleBtn) {
+      dsoToggleBtn.onclick = () => {
+        dsoSkyEnabled = !dsoSkyEnabled;
+        dsoToggleBtn.classList.toggle('active', dsoSkyEnabled);
+        dsoToggleBtn.setAttribute('aria-pressed', dsoSkyEnabled ? 'true' : 'false');
+        updateDsoSkyOverlay();
+      };
+    }
+
 /*** Help panel ***/
 
     const helpToggleEl = document.getElementById('helpToggle');
     const helpPanelEl  = document.getElementById('helpPanel');
     const helpCloseEl  = document.getElementById('helpClose');
 
+    function isHelpOpen() {
+      return getComputedStyle(helpPanelEl).display !== 'none';
+    }
+
     helpToggleEl.onclick = () => {
-      const open = helpPanelEl.style.display === 'block';
+      const open = isHelpOpen();
       helpPanelEl.style.display = open ? 'none' : 'block';
       helpToggleEl.style.background = open ? 'rgba(0,0,0,.7)' : 'rgba(50,0,0,.7)';
     };
     helpToggleEl.onmouseenter = () => {
-      const open = helpPanelEl.style.display === 'block';
+      const open = isHelpOpen();
       helpToggleEl.style.background = open ? 'rgba(100,0,0,.7)' : 'rgba(255,255,255,.18)';
     };
     helpToggleEl.onmouseleave = () => {
-      const open = helpPanelEl.style.display === 'block';
+      const open = isHelpOpen();
       helpToggleEl.style.background = open ? 'rgba(50,0,0,.7)' : 'rgba(0,0,0,.7)';
     };
 
     helpCloseEl.onclick = () => {
       helpPanelEl.style.display = 'none';
-      helpToggleEl.style.background ='rgba(0,0,0,.7)';
-      helpToggleEl.style.hover.background = 'rgba(255,255,255,.18)';
+      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
     };
 
     // Close if user clicks anywhere outside the panel or toggle button
@@ -1666,27 +2169,20 @@
     let sidebarBuilt = false;
     listToggleEl.onclick = () => {
       if (!fully_loaded) return;
-      const open = listSidebarEl.style.display === 'flex';
-      listSidebarEl.style.display = open ? 'none' : 'flex';
-      listToggleEl.style.background = open ? 'rgba(0,0,0,.7)' : 'rgba(50,0,0,.7)';
-      if (!open && !sidebarBuilt) {
+      const nextOpen = listSidebarEl.style.display !== 'flex';
+      listSidebarEl.style.display = nextOpen ? 'flex' : 'none';
+      listToggleEl.classList.toggle('active', nextOpen);
+      listToggleEl.setAttribute('aria-pressed', nextOpen ? 'true' : 'false');
+      if (nextOpen && !sidebarBuilt) {
         buildSidebar();
         sidebarBuilt = true;
       }
-      if (!open) {
+      if (nextOpen) {
         syncSidebarControlsFromState();
         applyFilters();
       } else {
         showAllPatches();
       }
-    };
-    listToggleEl.onmouseenter = () => {
-      const open = listSidebarEl.style.display === 'flex';
-      listToggleEl.style.background = open ? 'rgba(100,0,0,.7)' : 'rgba(255,255,255,.18)';
-    };
-    listToggleEl.onmouseleave = () => {
-      const open = listSidebarEl.style.display === 'flex';
-      listToggleEl.style.background = open ? 'rgba(50,0,0,.7)' : 'rgba(0,0,0,.7)';
     };
 
 /*** Gallery view ***/
@@ -1842,7 +2338,8 @@
       helpPanelEl.style.display = 'none';
       helpToggleEl.style.background = 'rgba(0,0,0,.7)';
       listSidebarEl.style.display = 'none';
-      listToggleEl.style.background = 'rgba(0,0,0,.7)';
+      listToggleEl.classList.remove('active');
+      listToggleEl.setAttribute('aria-pressed', 'false');
       hidePanel();
 
       if (catalogRows.length) {
@@ -2169,6 +2666,7 @@
           if (!r.ok) throw new Error(`Patch JSON ${r.status}`);
           return r.json();
         }).then(patchData => {
+          patchJsonCache.set(row.file, patchData);
           const newGeom = buildPatchGeometry(patchData, row._radius);
           const oldGeom = mesh.geometry;
           mesh.geometry = newGeom;
@@ -2213,6 +2711,7 @@
 
       const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
       updateSkyTiles(patchLOD.frustum, camForward);
+      updateDsoSkyOverlay();
 
       const now = performance.now();
       const geomJobs = [];
@@ -2344,6 +2843,7 @@
     let activePanelFile = null;
 
     function showPanel(row) {
+      if (isHelpOpen()) return;
       if (activePanelFile === row.file && panelEl.style.display === 'block') return;
       activePanelFile = row.file;
       const title  = rowTitle(row);
@@ -2353,8 +2853,6 @@
         ${panelHtml(row)}
         <img src="${deriveThumbUrl(row)}" decoding="async" alt="${title}">
       `;
-      helpPanelEl.style.display = 'none';
-      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
     }
 
     function hidePanel(row) {
@@ -2365,12 +2863,195 @@
     }
 
     let lightboxSessionId = 0;
+    let activeLightboxRow = null;
+    let pendingImageHash = null;
 
-    function expandedView(force_row = null, navRows = null) {
+    function closeLightbox({ updateHash = true } = {}) {
+      lightboxSessionId++;
+      activeLightboxRow = null;
+      overlayEl.style.display = 'none';
+      if (updateHash) {
+        const nextHash = galleryOpen ? encodeGalleryHash() : encodeViewHash();
+        history.replaceState(null, '', nextHash);
+      }
+    }
+
+    function getPatchJson(row) {
+      if (patchJsonCache.has(row.file)) return Promise.resolve(patchJsonCache.get(row.file));
+      return fetch(derivePatchUrl(row)).then(r => {
+        if (!r.ok) throw new Error(`Patch JSON ${r.status}`);
+        return r.json();
+      }).then(data => {
+        patchJsonCache.set(row.file, data);
+        return data;
+      });
+    }
+
+    function ensurePatchUnitVecs(patchData) {
+      if (patchData._vecs) return patchData._vecs;
+      const samples = patchData.samples;
+      const vecs = new Float64Array(samples.length * 3);
+      for (let i = 0; i < samples.length; i++) {
+        const ra = THREE.MathUtils.degToRad(samples[i].ra_deg);
+        const dec = THREE.MathUtils.degToRad(samples[i].dec_deg);
+        const cd = Math.cos(dec);
+        vecs[i * 3]     = cd * Math.cos(ra);
+        vecs[i * 3 + 1] = Math.sin(dec);
+        vecs[i * 3 + 2] = -cd * Math.sin(ra);
+      }
+      patchData._vecs = vecs;
+      return vecs;
+    }
+
+    function rayTriIntersectOrigin(dx, dy, dz, ax, ay, az, bx, by, bz, cx, cy, cz) {
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+      const hx = dy * e2z - dz * e2y;
+      const hy = dz * e2x - dx * e2z;
+      const hz = dx * e2y - dy * e2x;
+      const det = e1x * hx + e1y * hy + e1z * hz;
+      if (Math.abs(det) < 1e-12) return null;
+      const invDet = 1 / det;
+      // Ray origin is (0,0,0), so T = O - A = -A
+      const u = (-ax * hx - ay * hy - az * hz) * invDet;
+      if (u < -1e-4 || u > 1 + 1e-4) return null;
+      const qx = -ay * e1z + az * e1y;
+      const qy = -az * e1x + ax * e1z;
+      const qz = -ax * e1y + ay * e1x;
+      const v = (dx * qx + dy * qy + dz * qz) * invDet;
+      if (v < -1e-4 || u + v > 1 + 1e-4) return null;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+      if (t <= 0) return null;
+      return { u, v };
+    }
+
+    function projectVecToPatchPx(patchData, dx, dy, dz) {
+      const vecs = ensurePatchUnitVecs(patchData);
+      const samples = patchData.samples;
+      const grid = patchData.grid;
+      const cols = grid + 1;
+      const rows = grid + 1;
+
+      // Nearest grid sample
+      let bestI = 0, bestDot = -2;
+      for (let i = 0; i < samples.length; i++) {
+        const d = dx * vecs[i * 3] + dy * vecs[i * 3 + 1] + dz * vecs[i * 3 + 2];
+        if (d > bestDot) { bestDot = d; bestI = i; }
+      }
+      const gx = bestI % cols;
+      const gy = (bestI - gx) / cols;
+
+      const x0 = Math.max(0, gx - 1), x1 = Math.min(grid - 1, gx + 1);
+      const y0 = Math.max(0, gy - 1), y1 = Math.min(grid - 1, gy + 1);
+
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) {
+          const ia = cy * cols + cx;
+          const ib = ia + 1;
+          const ic = ia + cols;
+          const id = ic + 1;
+
+          // Triangle 1: (a, b, c)
+          let hit = rayTriIntersectOrigin(
+            dx, dy, dz,
+            vecs[ia * 3], vecs[ia * 3 + 1], vecs[ia * 3 + 2],
+            vecs[ib * 3], vecs[ib * 3 + 1], vecs[ib * 3 + 2],
+            vecs[ic * 3], vecs[ic * 3 + 1], vecs[ic * 3 + 2]
+          );
+          if (hit) {
+            const w = 1 - hit.u - hit.v;
+            return {
+              x: w * samples[ia].x_px + hit.u * samples[ib].x_px + hit.v * samples[ic].x_px,
+              y: w * samples[ia].y_px + hit.u * samples[ib].y_px + hit.v * samples[ic].y_px,
+            };
+          }
+
+          // Triangle 2: (b, d, c)
+          hit = rayTriIntersectOrigin(
+            dx, dy, dz,
+            vecs[ib * 3], vecs[ib * 3 + 1], vecs[ib * 3 + 2],
+            vecs[id * 3], vecs[id * 3 + 1], vecs[id * 3 + 2],
+            vecs[ic * 3], vecs[ic * 3 + 1], vecs[ic * 3 + 2]
+          );
+          if (hit) {
+            const w = 1 - hit.u - hit.v;
+            return {
+              x: w * samples[ib].x_px + hit.u * samples[id].x_px + hit.v * samples[ic].x_px,
+              y: w * samples[ib].y_px + hit.u * samples[id].y_px + hit.v * samples[ic].y_px,
+            };
+          }
+        }
+      }
+      return null;
+    }
+
+    function findDsoInPatch(row, patchData) {
+      if (!dsoCatalogLoaded || !patchData || !patchData.samples) return [];
+      const centerRa = parseFloat(row.center_ra_deg);
+      const centerDec = parseFloat(row.center_dec_deg);
+      const radiusDeg = parseFloat(row.radius_deg) || Math.hypot(parseFloat(row.extent_width_deg) || 2, parseFloat(row.extent_height_deg) || 2) * 0.6;
+      if (!Number.isFinite(centerRa) || !Number.isFinite(centerDec)) return [];
+
+      const cVec = radecToVec3(centerRa, centerDec, 1).normalize();
+      const minCos = Math.cos(THREE.MathUtils.degToRad(Math.min(179, radiusDeg * 1.25 + 1.0)));
+      const pixscaleArcsec = parseFloat(row.pixscale_arcsec_per_px) || 5.0;
+      const wPx = patchData.width_px || parseInt(row.width_px) || 1000;
+      const hPx = patchData.height_px || parseInt(row.height_px) || 1000;
+      const matches = [];
+
+      for (let i = 0; i < dsoCatalog.length; i++) {
+        const obj = dsoCatalog[i];
+        const dot = obj.px * cVec.x + obj.py * cVec.y + obj.pz * cVec.z;
+        if (dot < minCos) continue;
+
+        const pt = projectVecToPatchPx(patchData, obj.px, obj.py, obj.pz);
+        if (!pt) continue;
+        if (pt.x < -20 || pt.x > wPx + 20 || pt.y < -20 || pt.y > hPx + 20) continue;
+
+        // Compute ellipse axes & orientation in image pixel coordinates
+        let majPx = 0, minPx = 0;
+        if (obj.pa !== null && obj.maj && obj.min && obj.maj > 0) {
+          majPx = ((obj.maj * 60) / pixscaleArcsec) * 0.5;
+          const ratio = Math.max(0.22, Math.min(1, obj.min / obj.maj));
+          minPx = majPx * ratio;
+        } else if (obj.maj) {
+          const effDiamArcmin = (obj.min && obj.min > 0) ? (obj.maj + obj.min) * 0.5 : obj.maj;
+          majPx = ((effDiamArcmin * 60) / pixscaleArcsec) * 0.5;
+          minPx = obj.type === 'G' ? majPx * 0.65 : majPx;
+        }
+        let rotDeg = 0;
+
+        if (obj.pa !== null || obj.type === 'G') {
+          const paRad = THREE.MathUtils.degToRad(obj.pa !== null ? obj.pa : 30);
+          const cosP = Math.cos(paRad), sinP = Math.sin(paRad);
+          const ux = obj.nx * cosP + obj.ex * sinP;
+          const uy = obj.ny * cosP + obj.ey * sinP;
+          const uz = obj.nz * cosP + obj.ez * sinP;
+          const eps = 0.0004;
+          const qx = obj.px + ux * eps, qy = obj.py + uy * eps, qz = obj.pz + uz * eps;
+          const invQ = 1 / Math.hypot(qx, qy, qz);
+          const pt2 = projectVecToPatchPx(patchData, qx * invQ, qy * invQ, qz * invQ);
+          if (pt2) {
+            rotDeg = Math.atan2(pt2.y - pt.y, pt2.x - pt.x) * (180 / Math.PI);
+          }
+        }
+
+        matches.push({ obj, x: pt.x, y: pt.y, rx: majPx, ry: minPx, rotDeg });
+      }
+      return matches;
+    }
+
+    function expandedView(force_row = null, navRows = null, { dso = false, updateHash = true } = {}) {
       freezeCycle = true;
       const sessionId = ++lightboxSessionId;
 
       const row = force_row ? force_row : getHoveredRow();
+      if (!row) return;
+      activeLightboxRow = row;
+      if (_hashTimer) { clearTimeout(_hashTimer); _hashTimer = null; }
+      if (updateHash) {
+        history.replaceState(null, '', encodeImageHash(row, dso));
+      }
       const navIndex = navRows ? navRows.indexOf(row) : -1;
       const hasGalleryNav = Boolean(navRows && navRows.length > 1 && navIndex >= 0);
       const hasSkyNav = !force_row && hoveredMeshes.length > 0;
@@ -2385,7 +3066,13 @@
         <div id="overlayWindow">
           <div class="zoom-toolbar">
             <h2>${rowTitle(row)}</h2>
-            <button id="zoomInfo">\u24D8</button>
+            <button id="zoomDsoToggle" aria-pressed="false" aria-label="Toggle galaxy, nebula &amp; cluster annotations" title="Toggle galaxy, nebula &amp; cluster annotations">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-30 12 12)"/>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+            <button id="zoomInfo" class="active" aria-pressed="true" title="Toggle image info panel">\u24D8</button>
             <button id="zoomReset">🏠</button>
             <button id="zoomOut">-</button>
             <button id="zoomIn">+</button>
@@ -2400,6 +3087,7 @@
             </div>
             <div class="zoom-stage" id="zoomStage">
               <img id="zoomImg" src="${thumbUrl}" decoding="async" alt="${basename(row.file)}">
+              <svg id="zoomDsoSvg" class="zoom-dso-svg" style="display:none;"></svg>
             </div>
           </div>
           <div class="zoom-hint">Pinch, drag, wheel, double-click.</div>
@@ -2462,8 +3150,7 @@
       resBadge.onclick = () => loadFullRes();
 
       overlayContentEl.querySelector('#overlayClose').onclick = () => {
-        lightboxSessionId++;
-        overlayEl.style.display = 'none';
+        closeLightbox({ updateHash: true });
       };
       const forwardBtn = overlayContentEl.querySelector('#zoomForward');
       const backBtn = overlayContentEl.querySelector('#zoomBack');
@@ -2487,20 +3174,197 @@
         }
       };
 
-      overlayContentEl.querySelector('#zoomInfo').onclick = () => {
-        const zoomPanelEl = overlayContentEl.querySelector('#zoomPanel')
-        const open = zoomPanelEl.style.display != 'none';
-        zoomPanelEl.style.display = open ? 'none' : '';
+      const zoomInfoBtn = overlayContentEl.querySelector('#zoomInfo');
+      zoomInfoBtn.onclick = () => {
+        const zoomPanelEl = overlayContentEl.querySelector('#zoomPanel');
+        const nextOpen = zoomPanelEl.style.display === 'none';
+        zoomPanelEl.style.display = nextOpen ? '' : 'none';
+        zoomInfoBtn.classList.toggle('active', nextOpen);
+        zoomInfoBtn.setAttribute('aria-pressed', nextOpen ? 'true' : 'false');
       };
 
       const wrap = overlayEl.querySelector('#zoomWrap');
       const stage = overlayEl.querySelector('#zoomStage');
+      const zoomDsoBtn = overlayEl.querySelector('#zoomDsoToggle');
+      const zoomDsoSvg = overlayEl.querySelector('#zoomDsoSvg');
 
       let scale = 1, x = 0, y = 0;
       let dragging = false, sx = 0, sy = 0, startX = 0, startY = 0;
 
+      // ── 2D Lightbox DSO Annotation Overlay (default OFF) ─────────────────
+      let dsoActive = false;
+      let dsoPatchData = null;
+      let dsoMatches = null;
+      let dsoLoading = false;
+      let dsoRenderRect = { left: 0, top: 0, width: 1, height: 1, wPx: 1, hPx: 1 };
+
+      function layoutZoomDsoSvg() {
+        const wPx = (dsoPatchData && dsoPatchData.width_px) || parseInt(row.width_px) || zoomImg.naturalWidth || 1000;
+        const hPx = (dsoPatchData && dsoPatchData.height_px) || parseInt(row.height_px) || zoomImg.naturalHeight || 1000;
+        const cw = stage.clientWidth || wrap.clientWidth || 1;
+        const ch = stage.clientHeight || wrap.clientHeight || 1;
+        const imgAspect = wPx / hPx;
+        const boxAspect = cw / ch;
+        let rw, rh, rl, rt;
+        if (imgAspect > boxAspect) {
+          rw = cw;
+          rh = cw / imgAspect;
+          rl = 0;
+          rt = (ch - rh) * 0.5;
+        } else {
+          rh = ch;
+          rw = ch * imgAspect;
+          rt = 0;
+          rl = (cw - rw) * 0.5;
+        }
+        dsoRenderRect = { left: rl, top: rt, width: rw, height: rh, wPx, hPx };
+        zoomDsoSvg.style.left = `${rl}px`;
+        zoomDsoSvg.style.top = `${rt}px`;
+        zoomDsoSvg.style.width = `${rw}px`;
+        zoomDsoSvg.style.height = `${rh}px`;
+        zoomDsoSvg.setAttribute('viewBox', `0 0 ${wPx} ${hPx}`);
+      }
+
+      function renderZoomDsoSvg() {
+        if (!dsoActive || !dsoMatches) {
+          zoomDsoSvg.style.display = 'none';
+          return;
+        }
+        layoutZoomDsoSvg();
+        zoomDsoSvg.style.display = 'block';
+
+        const { width: rw, wPx } = dsoRenderRect;
+        // SVG units per 1 screen pixel at current zoom scale
+        const pxPerScreenPx = wPx / Math.max(1, rw * scale);
+        const strokeW = 1.35 * pxPerScreenPx;
+        const fontSize = 11.5 * pxPerScreenPx;
+        const labelStroke = 3.0 * pxPerScreenPx;
+        const minR = 7.5 * pxPerScreenPx;
+
+        // Declutter labels in current screen-pixel space so zooming in reveals fainter galaxies
+        const placed = [];
+        const parts = [];
+        const maxItems = scale >= 2.5 ? 120 : 60;
+        let shown = 0;
+
+        for (let i = 0; i < dsoMatches.length && shown < maxItems; i++) {
+          const m = dsoMatches[i];
+          const sx = m.x / pxPerScreenPx;
+          const sy = m.y / pxPerScreenPx;
+
+          // Skip overlapping faint objects when zoomed out
+          let collides = false;
+          for (let j = 0; j < placed.length; j++) {
+            if (Math.abs(sx - placed[j][0]) < 62 && Math.abs(sy - placed[j][1]) < 16) {
+              collides = true;
+              break;
+            }
+          }
+          if (collides) continue;
+          placed.push([sx, sy]);
+          shown++;
+
+          const obj = m.obj;
+          const st = DSO_TYPE_STYLE[obj.type] || DSO_TYPE_STYLE.G;
+          const rx = Math.max(m.rx, minR);
+          const ry = Math.max(m.ry, obj.type === 'G' ? minR * 0.55 : minR);
+          const label = obj.name ? `${obj.id} · ${obj.name}` : obj.id;
+          const safeLabel = label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+          if (obj.type === 'N' || obj.type === 'SNR') {
+            const dash = `${(5 * pxPerScreenPx).toFixed(2)} ${(4 * pxPerScreenPx).toFixed(2)}`;
+            parts.push(
+              `<ellipse cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${m.rotDeg.toFixed(1)} ${m.x.toFixed(1)} ${m.y.toFixed(1)})" fill="none" stroke="${st.color}" stroke-width="${strokeW.toFixed(2)}" stroke-dasharray="${dash}" stroke-opacity="0.88"/>`
+            );
+          } else if (obj.type === 'PN') {
+            const t1 = rx, t2 = rx * 1.6;
+            parts.push(
+              `<circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="${rx.toFixed(1)}" fill="none" stroke="${st.color}" stroke-width="${strokeW.toFixed(2)}" stroke-opacity="0.9"/>` +
+              `<path d="M${(m.x - t2).toFixed(1)},${m.y.toFixed(1)} H${(m.x - t1).toFixed(1)} M${(m.x + t1).toFixed(1)},${m.y.toFixed(1)} H${(m.x + t2).toFixed(1)} M${m.x.toFixed(1)},${(m.y - t2).toFixed(1)} V${(m.y - t1).toFixed(1)} M${m.x.toFixed(1)},${(m.y + t1).toFixed(1)} V${(m.y + t2).toFixed(1)}" stroke="${st.color}" stroke-width="${strokeW.toFixed(2)}" stroke-opacity="0.9"/>`
+            );
+          } else if (obj.type === 'OC') {
+            const dot = `${(2 * pxPerScreenPx).toFixed(2)} ${(4 * pxPerScreenPx).toFixed(2)}`;
+            parts.push(
+              `<circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="${rx.toFixed(1)}" fill="none" stroke="${st.color}" stroke-width="${(strokeW * 1.15).toFixed(2)}" stroke-dasharray="${dot}" stroke-linecap="round" stroke-opacity="0.9"/>`
+            );
+          } else if (obj.type === 'GC') {
+            parts.push(
+              `<circle cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="${rx.toFixed(1)}" fill="none" stroke="${st.color}" stroke-width="${strokeW.toFixed(2)}" stroke-opacity="0.9"/>` +
+              `<path d="M${(m.x - rx).toFixed(1)},${m.y.toFixed(1)} H${(m.x + rx).toFixed(1)} M${m.x.toFixed(1)},${(m.y - rx).toFixed(1)} V${(m.y + rx).toFixed(1)}" stroke="${st.color}" stroke-width="${(strokeW * 0.85).toFixed(2)}" stroke-opacity="0.75"/>`
+            );
+          } else {
+            parts.push(
+              `<ellipse cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${m.rotDeg.toFixed(1)} ${m.x.toFixed(1)} ${m.y.toFixed(1)})" fill="none" stroke="${st.color}" stroke-width="${strokeW.toFixed(2)}" stroke-opacity="0.88"/>`
+            );
+          }
+
+          const rotRad = m.rotDeg * (Math.PI / 180);
+          const halfH = Math.hypot(rx * Math.sin(rotRad), ry * Math.cos(rotRad));
+          const ly = m.y + halfH + fontSize * 1.15;
+          parts.push(
+            `<text x="${m.x.toFixed(1)}" y="${ly.toFixed(1)}" fill="${st.color}" font-size="${fontSize.toFixed(2)}" stroke-width="${labelStroke.toFixed(2)}" text-anchor="middle">${safeLabel}</text>`
+          );
+        }
+        zoomDsoSvg.innerHTML = parts.join('');
+      }
+
+      async function toggleZoomDso(syncHash = true) {
+        dsoActive = !dsoActive;
+        zoomDsoBtn.classList.toggle('active', dsoActive);
+        zoomDsoBtn.setAttribute('aria-pressed', dsoActive ? 'true' : 'false');
+        if (syncHash && activeLightboxRow === row) {
+          history.replaceState(null, '', encodeImageHash(row, dsoActive));
+        }
+        if (!dsoActive) {
+          zoomDsoSvg.style.display = 'none';
+          zoomDsoBtn.title = 'Toggle galaxy, nebula & cluster annotations';
+          return;
+        }
+        if (dsoMatches) {
+          zoomDsoBtn.title = `Hide annotations (${dsoMatches.length} objects)`;
+          renderZoomDsoSvg();
+          return;
+        }
+        if (dsoLoading) return;
+        dsoLoading = true;
+        zoomDsoBtn.title = 'Loading annotations…';
+        try {
+          if (!dsoCatalogLoaded) await loadDsoCatalog();
+          dsoPatchData = await getPatchJson(row);
+          if (sessionId !== lightboxSessionId) return;
+          dsoMatches = findDsoInPatch(row, dsoPatchData);
+          zoomDsoBtn.title = `Hide annotations (${dsoMatches.length} objects)`;
+          if (dsoActive) renderZoomDsoSvg();
+        } catch (err) {
+          console.warn('2D DSO annotation failed:', err);
+          if (sessionId === lightboxSessionId) {
+            zoomDsoBtn.title = 'Annotations unavailable for this image';
+          }
+        } finally {
+          dsoLoading = false;
+        }
+      }
+
+      zoomDsoBtn.onclick = () => toggleZoomDso(true);
+      if (dso) {
+        toggleZoomDso(false);
+      }
+      const onZoomResize = () => {
+        if (sessionId !== lightboxSessionId) {
+          window.removeEventListener('resize', onZoomResize);
+          return;
+        }
+        if (dsoActive && dsoMatches) renderZoomDsoSvg();
+      };
+      window.addEventListener('resize', onZoomResize);
+
+      let lastRenderedDsoScale = 1;
       const apply = () => {
         stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        if (dsoActive && dsoMatches && Math.abs(scale - lastRenderedDsoScale) / lastRenderedDsoScale > 0.08) {
+          lastRenderedDsoScale = scale;
+          renderZoomDsoSvg();
+        }
         if (scale >= 2.0 && !fullRequested) {
           loadFullRes();
         }
@@ -2715,7 +3579,7 @@
 
     function isUIEvent(event) {
       return event.target.closest(
-        '#panel, #listSidebar, #listToggle, #galleryToggle, #galleryView, #copyButton, #overlay, #status, #copyright, #zoomPanel, #helpPanel, #helpToggle'
+        '#panel, #listSidebar, #listToggle, #galleryToggle, #galleryView, #copyButton, #dsoToggle, #overlay, #status, #copyright, #zoomPanel, #helpPanel, #helpToggle'
       );
     }
 
@@ -2805,8 +3669,14 @@
         }
         clickable.sort((a, b) => (b.userData.mtime ?? '').localeCompare(a.userData.mtime ?? ''));
         showAllPatches();
+        rebuildDsoSkyCandidates();
         fully_loaded = true;
         setStatus(`Showing ${clickable.length} patches.`);
+        if (pendingImageHash) {
+          const req = pendingImageHash;
+          pendingImageHash = null;
+          openImageFromHash(req);
+        }
         scheduleLODUpdate(true);
       } catch (err) {
         console.error(err);
@@ -2954,6 +3824,44 @@
       return params.length ? `#gallery&${params.join('&')}` : '#gallery';
     }
 
+    // Encode 2D lightbox view as #img=<filename> (with optional &dso=1)
+    function encodeImageHash(row, dso = false) {
+      const base = encodeURIComponent(basename(row.file));
+      return dso ? `#img=${base}&dso=1` : `#img=${base}`;
+    }
+
+    // Decode 2D lightbox hash and return {file, dso} or null
+    function decodeImageHash(hash) {
+      if (!/^#img=/i.test(hash)) return null;
+      const sp = new URLSearchParams(hash.slice(1));
+      const file = sp.get('img');
+      if (!file) return null;
+      return { file, dso: sp.get('dso') === '1' };
+    }
+
+    function openImageFromHash(imgState) {
+      const target = imgState.file;
+      const row = catalogRows.find(r => basename(r.file) === target || r.file === target);
+      if (!row) return;
+      helpPanelEl.style.display = 'none';
+      helpToggleEl.style.background = 'rgba(0,0,0,.7)';
+      // Point the 3D sky camera at this image in the background so closing lands here
+      const ra = parseFloat(row.center_ra_deg);
+      const dec = parseFloat(row.center_dec_deg);
+      if (Number.isFinite(ra) && Number.isFinite(dec)) {
+        const dir = radecToVec3(ra, dec, 1).normalize();
+        const r = camera.position.length() || 0.1;
+        camera.position.copy(dir).multiplyScalar(-r);
+        const maxExt = Math.max(parseFloat(row.extent_width_deg) || 2, parseFloat(row.extent_height_deg) || 2);
+        camera.fov = THREE.MathUtils.clamp(maxExt * 1.8, 2, 60);
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+        controls.update();
+        controls.rotateSpeed = THREE.MathUtils.clamp(camera.fov / 50 * -0.35, -0.75, -0.001);
+      }
+      expandedView(row, null, { dso: imgState.dso, updateHash: false });
+    }
+
     // Decode gallery hash and return {query, camera, type} or null
     function decodeGalleryHash(hash) {
       if (!/^#gallery(?:$|&)/i.test(hash)) return null;
@@ -2993,6 +3901,20 @@
     }
 
     function applyHashState(hash) {
+      const img = decodeImageHash(hash);
+      if (img) {
+        if (galleryOpen) closeGallery({ pushHistory: false });
+        if (catalogRows.length) {
+          openImageFromHash(img);
+        } else {
+          pendingImageHash = img;
+        }
+        return;
+      }
+      pendingImageHash = null;
+      if (activeLightboxRow) {
+        closeLightbox({ updateHash: false });
+      }
       const gs = decodeGalleryHash(hash);
       if (gs) {
         filterState.query  = gs.query;
@@ -3016,7 +3938,7 @@
     window.addEventListener('keydown', (e) => {
       if (overlayEl.style.display === 'none') return;
       if (e.key === 'Escape') {
-        overlayEl.style.display = 'none';
+        closeLightbox({ updateHash: true });
       } else if (e.key === 'ArrowRight') {
         const nextBtn = overlayContentEl.querySelector('#zoomForward');
         if (nextBtn && nextBtn.style.display !== 'none') nextBtn.click();
@@ -3029,10 +3951,10 @@
     // Debounced hash updater: fires 1.2s after the user stops interacting
     let _hashTimer = null;
     function scheduleHashUpdate() {
-      if (galleryOpen) return;
+      if (galleryOpen || activeLightboxRow) return;
       if (_hashTimer) clearTimeout(_hashTimer);
       _hashTimer = setTimeout(() => {
-        if (galleryOpen) return;
+        if (galleryOpen || activeLightboxRow) return;
         const newHash = encodeViewHash();
         history.replaceState(null, '', newHash);
         _hashTimer = null;
@@ -3077,6 +3999,7 @@
     buildRaDecOverlay();
     buildAntisolarRing();
     buildSolarSystemObjects();
+    loadDsoCatalog();
     setInterval(buildSolarSystemObjects, 15 * 60 * 1000);
     reloadCatalog();
     animate();

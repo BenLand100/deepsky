@@ -337,6 +337,7 @@ def main():
     ap.add_argument("--image-type", type=str, default=None, help="Image type, e.g. OSC, LRGB, SHO+RGB (bypasses prompt)")
     ap.add_argument("--catalog-id", type=str, default=None, help="Catalog identifier, e.g. M42 (bypasses prompt)")
     ap.add_argument("--common-name", type=str, default=None, help="Common name, e.g. Orion Nebula (bypasses prompt)")
+    ap.add_argument("--object-type", type=str, default=None, help="Object type override, e.g. 'Emission Nebula' (auto-detected if omitted)")
     ap.add_argument("--osc-filter", type=str, default=None, help="OSC filter name (optional)")
     ap.add_argument("--exposure", action="append", type=parse_exposure_arg, default=[], help="Channel exposure as CHANNEL:COUNT:EXPTIME (repeatable, e.g. --exposure Ha:20:300)")
     ap.add_argument("-y", "--non-interactive", action="store_true", help="Never prompt; use provided values or defaults")
@@ -383,7 +384,7 @@ def main():
         "center_ra_deg", "center_dec_deg", "pixscale_arcsec_per_px",
         "extent_width_deg", "extent_height_deg", "orientation_deg", "radius_deg",
         "solve_status", "saved_wcs_file", "patch_json_file", "error",
-        "Telescope", "Camera", "Processor", "Image Type", "catalog_identifier", "common_name"
+        "Telescope", "Camera", "Processor", "Image Type", "catalog_identifier", "common_name", "object_type"
     ]
 
     def resolve_meta(label, cli_val, default=''):
@@ -501,6 +502,22 @@ def main():
     print(f"Generating medium WebP to {medium_path}...")
     make_webp(src_img, medium_path, 2048, 86)
     
+    if args.object_type is not None:
+        object_type = args.object_type
+    else:
+        try:
+            from classify_object import classify_image
+            object_type = classify_image(
+                catalog_identifier=meta["catalog_identifier"],
+                common_name=meta["common_name"],
+                ra_deg=float(center_ra) if center_ra != "" else None,
+                dec_deg=float(center_dec) if center_dec != "" else None,
+            )
+            print(f"Auto-classified object type: {object_type}")
+        except Exception as e:
+            print(f"Warning: could not auto-classify object type ({e})")
+            object_type = ""
+
     row = {
         "file": f"images/{dest_img.name}",
         "mtime": iso_mtime(src_img),
@@ -524,7 +541,8 @@ def main():
         "Processor": meta["Processor"],
         "Image Type": meta["Image Type"],
         "catalog_identifier": meta["catalog_identifier"],
-        "common_name": meta["common_name"]
+        "common_name": meta["common_name"],
+        "object_type": object_type,
     }
     for k, v in meta.items():
         if k not in row:

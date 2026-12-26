@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.cache/
 
 # Local deploy / analytics secrets
 deploy.env

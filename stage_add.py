@@ -808,9 +808,17 @@ def main():
                 f"{meta.get('telescope', '?')} | {meta.get('camera', '?')} | "
                 f"{meta.get('processor', '?')} | {img_type_str}"
             )
+            try:
+                from classify_object import classify_image
+                preview_obj_type = classify_image(
+                    catalog_identifier=meta.get("catalog_id", ""),
+                    common_name=meta.get("common_name", ""),
+                )
+            except Exception:
+                preview_obj_type = "?"
             print(
                 f"  Catalog='{meta.get('catalog_id', '')}' Name='{meta.get('common_name', '')}' "
-                f"| Exposures: {exp_summary or 'none'}"
+                f"ObjectType='{preview_obj_type}' | Exposures: {exp_summary or 'none'}"
             )
 
         cmd = build_add_image_cmd(add_image_script, img, meta, args)

@@ -321,6 +321,7 @@ def parse_exposure_arg(val):
 def main():
     ap = argparse.ArgumentParser(description="Add a new image to DeepSky")
     ap.add_argument("image", help="Path to the image to add")
+    ap.add_argument("--wcs", type=str, default=None, help="Existing WCS file to reuse instead of platesolving")
     ap.add_argument("--api-key", help="Astrometry.net API key (uses API only unless --api-fallback is set)")
     ap.add_argument("--api-fallback", action="store_true", help="Try local solve-field first, falling back to astrometry.net API on failure or timeout (requires --api-key)")
     ap.add_argument("--local-timeout", type=float, default=60.0, help="Max seconds for local solve-field before timing out (default: 60, <=0 disables)")
@@ -421,35 +422,46 @@ def main():
     radius = ""
     orientation = ""
     
-    solve_radius = args.radius if (parsed_ra is not None or parsed_dec is not None) else None
-    use_api = bool(args.api_key and not args.api_fallback)
+    if args.wcs:
+        src_wcs = Path(args.wcs)
+        if not src_wcs.exists():
+            print(f"Error: WCS file {src_wcs} does not exist.")
+            sys.exit(1)
+        if src_wcs.resolve() != wcs_path.resolve():
+            print(f"Copying WCS from {src_wcs} to {wcs_path} (skipping platesolve)...")
+            shutil.copy2(src_wcs, wcs_path)
+        else:
+            print(f"Reusing existing WCS {wcs_path} (skipping platesolve)...")
+    else:
+        solve_radius = args.radius if (parsed_ra is not None or parsed_dec is not None) else None
+        use_api = bool(args.api_key and not args.api_fallback)
 
-    if not use_api:
-        try:
-            solve_local(
-                src_img, wcs_path,
+        if not use_api:
+            try:
+                solve_local(
+                    src_img, wcs_path,
+                    ra=parsed_ra, dec=parsed_dec, radius=solve_radius,
+                    scale_low=args.scale_low, scale_high=args.scale_high, scale_units=args.scale_units,
+                    timeout=args.local_timeout
+                )
+            except (TimeoutError, RuntimeError) as e:
+                if args.api_fallback and args.api_key:
+                    print(f"Local solve failed ({e}). Falling back to astrometry.net API...")
+                    use_api = True
+                else:
+                    raise
+
+        if use_api:
+            cal, subid, jobid = solve_api(
+                src_img, wcs_path, args.api_key,
                 ra=parsed_ra, dec=parsed_dec, radius=solve_radius,
-                scale_low=args.scale_low, scale_high=args.scale_high, scale_units=args.scale_units,
-                timeout=args.local_timeout
+                scale_low=args.scale_low, scale_high=args.scale_high, scale_units=args.scale_units
             )
-        except (TimeoutError, RuntimeError) as e:
-            if args.api_fallback and args.api_key:
-                print(f"Local solve failed ({e}). Falling back to astrometry.net API...")
-                use_api = True
-            else:
-                raise
-
-    if use_api:
-        cal, subid, jobid = solve_api(
-            src_img, wcs_path, args.api_key,
-            ra=parsed_ra, dec=parsed_dec, radius=solve_radius,
-            scale_low=args.scale_low, scale_high=args.scale_high, scale_units=args.scale_units
-        )
-        center_ra = cal.get("ra", "")
-        center_dec = cal.get("dec", "")
-        pixscale = cal.get("pixscale", "")
-        radius = cal.get("radius", "")
-        orientation = cal.get("orientation", "")
+            center_ra = cal.get("ra", "")
+            center_dec = cal.get("dec", "")
+            pixscale = cal.get("pixscale", "")
+            radius = cal.get("radius", "")
+            orientation = cal.get("orientation", "")
         
     width_px, height_px = image_size(src_img)
 

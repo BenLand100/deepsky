@@ -438,6 +438,7 @@ def extract_exposures(folder: Path, is_osc: bool, img_path: Path = None):
     exposures = {}
     osc_filter = ""
     target_ver = extract_version_tag(img_path.stem) if img_path is not None else None
+    target_date = extract_date_prefix(img_path.stem.lower()) if img_path is not None else None
 
     def record_osc_filter(raw_filt: str):
         nonlocal osc_filter
@@ -482,9 +483,14 @@ def extract_exposures(folder: Path, is_osc: bool, img_path: Path = None):
         if exposures:
             return exposures, osc_filter
 
-    # Priority 2: Siril stacked FITS at folder root
+    # Priority 2: Siril stacked FITS at folder root or masters/ subdir
+    stacked_dirs = [folder]
+    if (folder / "masters").is_dir():
+        stacked_dirs.append(folder / "masters")
     stacked_fits = [
-        f for f in sorted(folder.iterdir())
+        f
+        for d in stacked_dirs
+        for f in sorted(d.iterdir())
         if f.is_file() and f.suffix.lower() in FITS_EXTS and not is_calibration_file(f)
     ]
     best_rank = {}
@@ -507,7 +513,9 @@ def extract_exposures(folder: Path, is_osc: bool, img_path: Path = None):
                 exp = float(exptime)
                 sf_ver = extract_version_tag(sf.stem)
                 ver_match = 1 if (target_ver and sf_ver == target_ver) else 0
-                rank = (ver_match, cnt * exp)
+                sf_date = extract_date_prefix(re.sub(r"^(?:r_|bkg_|pp_)+", "", sf.stem.lower()))
+                date_match = 1 if (target_date and sf_date == target_date) else 0
+                rank = (ver_match, date_match, cnt * exp)
                 if ch not in best_rank or rank > best_rank[ch]:
                     best_rank[ch] = rank
                     exposures[ch] = (cnt, exp)
@@ -544,22 +552,27 @@ def extract_exposures(folder: Path, is_osc: bool, img_path: Path = None):
 
 
 def infer_processor(folder: Path) -> str:
-    if list(folder.glob("masterLight*.xisf")) or (folder / "masters").is_dir():
+    masters_dir = folder / "masters"
+    if list(folder.glob("masterLight*.xisf")) or (masters_dir.is_dir() and list(masters_dir.glob("*.xisf"))):
         return "PixInsight/WBPP"
     if (folder / "process").is_dir() and list((folder / "process").glob("*.xpsm")):
         return "PixInsight/WBPP"
-    if list(folder.glob("r_*_stacked.fit")) or list(folder.glob("r_*_stacked.fits")):
-        return "PixInsight/Siril"
-    for f in sorted(folder.iterdir()):
-        if f.is_file() and f.suffix.lower() in FITS_EXTS and not is_calibration_file(f):
-            try:
-                prog = str(fits.getheader(str(f)).get("PROGRAM", "")).lower()
-                if "pixinsight" in prog:
-                    return "PixInsight/WBPP"
-                if "siril" in prog:
-                    return "PixInsight/Siril"
-            except Exception:
-                continue
+    siril_dirs = [folder] + ([masters_dir] if masters_dir.is_dir() else [])
+    for d in siril_dirs:
+        if list(d.glob("r_*_stacked.fit")) or list(d.glob("r_*_stacked.fits")):
+            return "PixInsight/Siril"
+    search_dirs = ([masters_dir] if masters_dir.is_dir() else []) + [folder]
+    for d in search_dirs:
+        for f in sorted(d.iterdir()):
+            if f.is_file() and f.suffix.lower() in FITS_EXTS and not is_calibration_file(f):
+                try:
+                    prog = str(fits.getheader(str(f)).get("PROGRAM", "")).lower()
+                    if "siril" in prog:
+                        return "PixInsight/Siril"
+                    if "pixinsight" in prog:
+                        return "PixInsight/WBPP"
+                except Exception:
+                    continue
     return "PixInsight/Siril"
 
 

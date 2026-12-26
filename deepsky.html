@@ -375,7 +375,7 @@
       box-sizing: border-box;
     }
 
-    #filterBar select option { background: #111; }
+    #filterBar select option, #filterBar select optgroup { background: #111; color: #cbb; }
 
     .filter-row {
       display: flex;
@@ -739,8 +739,10 @@
       min-inline-size: 120px;
     }
 
-    #galleryFilters select option {
+    #galleryFilters select option,
+    #galleryFilters select optgroup {
       background: #111;
+      color: #cbb;
     }
 
     #galleryCount {
@@ -1017,7 +1019,7 @@
       </ul>
       <h3>List Panel (☰) &amp; Gallery (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" style="vertical-align:-0.12em;" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>)</h3>
       <ul>
-        <li>Filter images by name, telescope, camera, or type</li>
+        <li>Filter images by name, object type, telescope, camera, or image type</li>
         <li><strong>🎯</strong> — fly to image on the sky</li>
         <li><strong>👁</strong> — toggle visibility on the sky</li>
         <li><strong>⛶</strong> — open expanded view</li>
@@ -1084,10 +1086,11 @@
       if (_filterTrackTimer) clearTimeout(_filterTrackTimer);
       _filterTrackTimer = setTimeout(() => {
         _filterTrackTimer = null;
-        if (!filterState.query && !filterState.telescope && !filterState.camera && !filterState.type) return;
+        if (!filterState.query && !filterState.objectType && !filterState.telescope && !filterState.camera && !filterState.type) return;
         trackEvent('filter_images', {
           surface,
           has_query: Boolean(filterState.query),
+          object_type: filterState.objectType || '(all)',
           telescope: filterState.telescope || '(all)',
           camera: filterState.camera || '(all)',
           image_type: filterState.type || '(all)',
@@ -2109,11 +2112,107 @@
 
 /*** List panel & Gallery ***/
 
+    const OBJECT_TYPE_GROUPS = [
+      {
+        label: 'Galaxies',
+        allValue: 'cat:Galaxies',
+        allLabel: 'All Galaxies',
+        types: [
+          'Spiral Galaxy',
+          'Interacting / Peculiar Galaxy',
+          'Galaxy Group / Pair',
+          'Elliptical Galaxy',
+          'Lenticular Galaxy',
+          'Irregular Galaxy',
+        ],
+      },
+      {
+        label: 'Nebulae',
+        allValue: 'cat:Nebulae',
+        allLabel: 'All Nebulae',
+        types: [
+          'Emission Nebula',
+          'Reflection Nebula',
+          'Dark Nebula',
+          'Planetary Nebula',
+          'Supernova Remnant',
+        ],
+      },
+      {
+        label: 'Star Clusters',
+        allValue: 'cat:Star Clusters',
+        allLabel: 'All Star Clusters',
+        types: [
+          'Globular Cluster',
+          'Open Cluster',
+        ],
+      },
+      {
+        label: 'Other',
+        allValue: null,
+        allLabel: null,
+        types: [
+          'Supernova',
+          'Widefield / Other',
+        ],
+      },
+    ];
+
+    const OBJECT_CATEGORY_MEMBERS = Object.fromEntries(
+      OBJECT_TYPE_GROUPS.filter(g => g.allValue).map(g => [g.allValue, new Set(g.types)])
+    );
+
+    function parseObjectTypes(row) {
+      return String(row.object_type || '')
+        .split(';')
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    function buildObjectTypeOptions(rows) {
+      const present = new Set();
+      for (const r of rows) {
+        for (const t of parseObjectTypes(r)) present.add(t);
+      }
+      const known = new Set();
+      let html = '<option value="">All object types</option>';
+      for (const g of OBJECT_TYPE_GROUPS) {
+        const matching = g.types.filter(t => present.has(t));
+        if (!matching.length) continue;
+        matching.forEach(t => known.add(t));
+        html += `<optgroup label="${escapeHtml(g.label)}">`;
+        if (g.allValue && matching.length > 1) {
+          html += `<option value="${escapeHtml(g.allValue)}">${escapeHtml(g.allLabel)}</option>`;
+        }
+        for (const t of matching) {
+          html += `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`;
+        }
+        html += '</optgroup>';
+      }
+      const extras = [...present].filter(t => !known.has(t)).sort();
+      if (extras.length) {
+        html += '<optgroup label="More">';
+        for (const t of extras) {
+          html += `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`;
+        }
+        html += '</optgroup>';
+      }
+      return html;
+    }
+
     let catalogRows = [];
-    const filterState = { query: '', telescope: '', camera: '', type: '' };
+    const filterState = { query: '', objectType: '', telescope: '', camera: '', type: '' };
 
     function rowMatchesFilter(row, state = filterState) {
       const query = state.query.toLowerCase();
+      if (state.objectType) {
+        const rowObjTypes = parseObjectTypes(row);
+        const catMembers = OBJECT_CATEGORY_MEMBERS[state.objectType];
+        const objMatch = catMembers
+          ? rowObjTypes.some(t => catMembers.has(t))
+          : rowObjTypes.includes(state.objectType);
+        if (!objMatch) return false;
+      }
       return (!state.telescope || row.Telescope === state.telescope) &&
              (!state.camera    || row.Camera === state.camera) &&
              (!state.type      || row['Image Type'] === state.type) &&
@@ -2127,14 +2226,16 @@
     const objectListEl   = document.getElementById('objectList');
 
     function applyFilters() {
-      const fSearch    = filterBarEl.querySelector('#fSearch');
-      const fTelescope = filterBarEl.querySelector('#fTelescope');
-      const fCamera    = filterBarEl.querySelector('#fCamera');
-      const fType      = filterBarEl.querySelector('#fType');
-      if (fSearch)    filterState.query     = fSearch.value;
-      if (fTelescope) filterState.telescope = fTelescope.value;
-      if (fCamera)    filterState.camera    = fCamera.value;
-      if (fType)      filterState.type      = fType.value;
+      const fSearch     = filterBarEl.querySelector('#fSearch');
+      const fObjectType = filterBarEl.querySelector('#fObjectType');
+      const fTelescope  = filterBarEl.querySelector('#fTelescope');
+      const fCamera     = filterBarEl.querySelector('#fCamera');
+      const fType       = filterBarEl.querySelector('#fType');
+      if (fSearch)     filterState.query      = fSearch.value;
+      if (fObjectType) filterState.objectType = fObjectType.value;
+      if (fTelescope)  filterState.telescope  = fTelescope.value;
+      if (fCamera)     filterState.camera     = fCamera.value;
+      if (fType)       filterState.type       = fType.value;
 
       let total = 0;
       for (const mesh of clickable) {
@@ -2238,31 +2339,35 @@
       const cameras    = [...new Set(rows.map(r => r.Camera).filter(Boolean))].sort();
       const types      = [...new Set(rows.map(r => r['Image Type']).filter(Boolean))].sort();
 
+      const objTypeOpts   = buildObjectTypeOptions(rows);
       const telescopeOpts = telescopes.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
       const cameraOpts    = cameras.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       const typeOpts      = types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
 
       filterBarEl.innerHTML = `
         <input id="fSearch" type="search" aria-label="Search images by name" placeholder="Search by name…">
+        <select id="fObjectType" aria-label="Filter by object type">${objTypeOpts}</select>
         <select id="fTelescope" aria-label="Filter by telescope"><option value="">All telescopes</option>${telescopeOpts}</select>
         <div class="filter-row">
           <select id="fCamera" aria-label="Filter by camera"><option value="">All cameras</option>${cameraOpts}</select>
-          <select id="fType" aria-label="Filter by image type"><option value="">All types</option>${typeOpts}</select>
+          <select id="fType" aria-label="Filter by image type"><option value="">All image types</option>${typeOpts}</select>
         </div>
         <div class="filter-actions">
           <button id="fShowAll" type="button">Show all</button>
           <button id="fHideAll" type="button">Hide all</button>
         </div>`;
 
-      filterBarEl.querySelector('#fSearch').value    = filterState.query;
-      filterBarEl.querySelector('#fTelescope').value = filterState.telescope;
-      filterBarEl.querySelector('#fCamera').value    = filterState.camera;
-      filterBarEl.querySelector('#fType').value      = filterState.type;
+      filterBarEl.querySelector('#fSearch').value     = filterState.query;
+      filterBarEl.querySelector('#fObjectType').value = filterState.objectType;
+      filterBarEl.querySelector('#fTelescope').value  = filterState.telescope;
+      filterBarEl.querySelector('#fCamera').value     = filterState.camera;
+      filterBarEl.querySelector('#fType').value       = filterState.type;
 
-      filterBarEl.querySelector('#fSearch').oninput     = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
-      filterBarEl.querySelector('#fTelescope').onchange = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
-      filterBarEl.querySelector('#fCamera').onchange    = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
-      filterBarEl.querySelector('#fType').onchange      = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fSearch').oninput      = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fObjectType').onchange = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fTelescope').onchange  = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fCamera').onchange     = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
+      filterBarEl.querySelector('#fType').onchange       = () => { applyFilters(); scheduleFilterTrack('sidebar'); };
 
       filterBarEl.querySelector('#fShowAll').onclick = () => {
         hiddenSet.clear();
@@ -2288,14 +2393,16 @@
 
     function syncSidebarControlsFromState() {
       if (!sidebarBuilt) return;
-      const fSearch    = filterBarEl.querySelector('#fSearch');
-      const fTelescope = filterBarEl.querySelector('#fTelescope');
-      const fCamera    = filterBarEl.querySelector('#fCamera');
-      const fType      = filterBarEl.querySelector('#fType');
-      if (fSearch)    fSearch.value    = filterState.query;
-      if (fTelescope) fTelescope.value = filterState.telescope;
-      if (fCamera)    fCamera.value    = filterState.camera;
-      if (fType)      fType.value      = filterState.type;
+      const fSearch     = filterBarEl.querySelector('#fSearch');
+      const fObjectType = filterBarEl.querySelector('#fObjectType');
+      const fTelescope  = filterBarEl.querySelector('#fTelescope');
+      const fCamera     = filterBarEl.querySelector('#fCamera');
+      const fType       = filterBarEl.querySelector('#fType');
+      if (fSearch)     fSearch.value     = filterState.query;
+      if (fObjectType) fObjectType.value = filterState.objectType;
+      if (fTelescope)  fTelescope.value  = filterState.telescope;
+      if (fCamera)     fCamera.value     = filterState.camera;
+      if (fType)       fType.value       = filterState.type;
     }
 
     // Toggle button wires up and lazily populates on first open
@@ -2336,26 +2443,30 @@
 
     function syncGalleryControlsFromState() {
       if (!galleryBuilt) return;
-      const gSearch    = galleryFiltersEl.querySelector('#gSearch');
-      const gTelescope = galleryFiltersEl.querySelector('#gTelescope');
-      const gCamera    = galleryFiltersEl.querySelector('#gCamera');
-      const gType      = galleryFiltersEl.querySelector('#gType');
-      if (gSearch)    gSearch.value    = filterState.query;
-      if (gTelescope) gTelescope.value = filterState.telescope;
-      if (gCamera)    gCamera.value    = filterState.camera;
-      if (gType)      gType.value      = filterState.type;
+      const gSearch     = galleryFiltersEl.querySelector('#gSearch');
+      const gObjectType = galleryFiltersEl.querySelector('#gObjectType');
+      const gTelescope  = galleryFiltersEl.querySelector('#gTelescope');
+      const gCamera     = galleryFiltersEl.querySelector('#gCamera');
+      const gType       = galleryFiltersEl.querySelector('#gType');
+      if (gSearch)     gSearch.value     = filterState.query;
+      if (gObjectType) gObjectType.value = filterState.objectType;
+      if (gTelescope)  gTelescope.value  = filterState.telescope;
+      if (gCamera)     gCamera.value     = filterState.camera;
+      if (gType)       gType.value       = filterState.type;
     }
 
     function applyGalleryFilters(updateHash = true) {
       if (!galleryBuilt) return;
-      const gSearch    = galleryFiltersEl.querySelector('#gSearch');
-      const gTelescope = galleryFiltersEl.querySelector('#gTelescope');
-      const gCamera    = galleryFiltersEl.querySelector('#gCamera');
-      const gType      = galleryFiltersEl.querySelector('#gType');
-      if (gSearch)    filterState.query     = gSearch.value;
-      if (gTelescope) filterState.telescope = gTelescope.value;
-      if (gCamera)    filterState.camera    = gCamera.value;
-      if (gType)      filterState.type      = gType.value;
+      const gSearch     = galleryFiltersEl.querySelector('#gSearch');
+      const gObjectType = galleryFiltersEl.querySelector('#gObjectType');
+      const gTelescope  = galleryFiltersEl.querySelector('#gTelescope');
+      const gCamera     = galleryFiltersEl.querySelector('#gCamera');
+      const gType       = galleryFiltersEl.querySelector('#gType');
+      if (gSearch)     filterState.query      = gSearch.value;
+      if (gObjectType) filterState.objectType = gObjectType.value;
+      if (gTelescope)  filterState.telescope  = gTelescope.value;
+      if (gCamera)     filterState.camera     = gCamera.value;
+      if (gType)       filterState.type       = gType.value;
 
       galleryFilteredRows = [];
       for (const entry of galleryCards) {
@@ -2446,20 +2557,23 @@
       const cameras    = [...new Set(catalogRows.map(r => r.Camera).filter(Boolean))].sort();
       const types      = [...new Set(catalogRows.map(r => r['Image Type']).filter(Boolean))].sort();
 
+      const objTypeOpts   = buildObjectTypeOptions(catalogRows);
       const telescopeOpts = telescopes.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
       const cameraOpts    = cameras.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       const typeOpts      = types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
 
       galleryFiltersEl.innerHTML = `
         <input id="gSearch" type="search" aria-label="Search images by name" placeholder="Search by name…">
+        <select id="gObjectType" aria-label="Filter by object type">${objTypeOpts}</select>
         <select id="gTelescope" aria-label="Filter by telescope"><option value="">All telescopes</option>${telescopeOpts}</select>
         <select id="gCamera" aria-label="Filter by camera"><option value="">All cameras</option>${cameraOpts}</select>
-        <select id="gType" aria-label="Filter by image type"><option value="">All types</option>${typeOpts}</select>`;
+        <select id="gType" aria-label="Filter by image type"><option value="">All image types</option>${typeOpts}</select>`;
 
-      galleryFiltersEl.querySelector('#gSearch').oninput     = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
-      galleryFiltersEl.querySelector('#gTelescope').onchange = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
-      galleryFiltersEl.querySelector('#gCamera').onchange    = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
-      galleryFiltersEl.querySelector('#gType').onchange      = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gSearch').oninput      = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gObjectType').onchange = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gTelescope').onchange  = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gCamera').onchange     = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
+      galleryFiltersEl.querySelector('#gType').onchange       = () => { applyGalleryFilters(true); scheduleFilterTrack('gallery'); };
 
       galleryGridEl.innerHTML = '';
       galleryCards = [];
@@ -2990,8 +3104,10 @@
         if (exp) exposures.push(`${f.key}: ${exp}`);
       });
 
+      const objTypes = parseObjectTypes(row);
       return `
         <dl>
+          ${objTypes.length ? `<dt>Object Type</dt><dd>${escapeHtml(objTypes.join(', '))}</dd>` : ''}
           <dt>Camera</dt><dd>${escapeHtml(row.Camera || '')}</dd>
           <dt>Telescope</dt><dd>${escapeHtml(row.Telescope || '')}</dd>
           <dt>Image Type</dt><dd>${escapeHtml(row['Image Type'] || 'Other')}${row['OSC filter'] ? (' - ' + escapeHtml(row['OSC filter'])) : ''}</dd>
@@ -4030,10 +4146,11 @@
     // Encode gallery view state as #gallery (with optional filter params)
     function encodeGalleryHash() {
       const params = [];
-      if (filterState.query)     params.push(`q=${encodeURIComponent(filterState.query)}`);
-      if (filterState.telescope) params.push(`scope=${encodeURIComponent(filterState.telescope)}`);
-      if (filterState.camera)    params.push(`cam=${encodeURIComponent(filterState.camera)}`);
-      if (filterState.type)      params.push(`type=${encodeURIComponent(filterState.type)}`);
+      if (filterState.query)      params.push(`q=${encodeURIComponent(filterState.query)}`);
+      if (filterState.objectType) params.push(`obj=${encodeURIComponent(filterState.objectType)}`);
+      if (filterState.telescope)  params.push(`scope=${encodeURIComponent(filterState.telescope)}`);
+      if (filterState.camera)     params.push(`cam=${encodeURIComponent(filterState.camera)}`);
+      if (filterState.type)       params.push(`type=${encodeURIComponent(filterState.type)}`);
       return params.length ? `#gallery&${params.join('&')}` : '#gallery';
     }
 
@@ -4074,17 +4191,18 @@
       expandedView(row, null, { dso: imgState.dso, updateHash: false, source: 'permalink' });
     }
 
-    // Decode gallery hash and return {query, telescope, camera, type} or null
+    // Decode gallery hash and return {query, objectType, telescope, camera, type} or null
     function decodeGalleryHash(hash) {
       if (!/^#gallery(?:$|&)/i.test(hash)) return null;
-      const out = { query: '', telescope: '', camera: '', type: '' };
+      const out = { query: '', objectType: '', telescope: '', camera: '', type: '' };
       const rest = hash.replace(/^#gallery&?/i, '');
       if (rest) {
         const sp = new URLSearchParams(rest);
-        out.query     = sp.get('q') || '';
-        out.telescope = sp.get('scope') || '';
-        out.camera    = sp.get('cam') || '';
-        out.type      = sp.get('type') || '';
+        out.query      = sp.get('q') || '';
+        out.objectType = sp.get('obj') || '';
+        out.telescope  = sp.get('scope') || '';
+        out.camera     = sp.get('cam') || '';
+        out.type       = sp.get('type') || '';
       }
       return out;
     }
@@ -4130,10 +4248,11 @@
       }
       const gs = decodeGalleryHash(hash);
       if (gs) {
-        filterState.query     = gs.query;
-        filterState.telescope = gs.telescope;
-        filterState.camera    = gs.camera;
-        filterState.type      = gs.type;
+        filterState.query      = gs.query;
+        filterState.objectType = gs.objectType;
+        filterState.telescope  = gs.telescope;
+        filterState.camera     = gs.camera;
+        filterState.type       = gs.type;
         openGallery({ pushHistory: false });
         return;
       }
